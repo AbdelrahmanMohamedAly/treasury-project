@@ -42,13 +42,6 @@ p, q, g = 4 and `group_element_ok`.
 |---|---|---|
 | `captures/`: each capture in its own folder with the logs from that run (`git add -f`, because `.gitignore` blocks .log and .pcapng) | `README.md` with the exact commands for every program, milestone and attack | Design sheet (4 pages max). Everyone adds their own message flow and attack line. Everyone records their own attack video |
 
-## Order of the day
-1. **Emad pushes `certificates.py` + `channel.py` first.** Everyone else needs them.
-   Meanwhile Mariam does the maths (no network needed), and Abdelrahman writes the login and request functions.
-2. Abdelrahman merges Emad's branch, then wires the server and member. Check M1 "Show live".
-3. Merge Mariam's work. Abdelrahman wires M2 into the server and member. Check M2 "Show live" and A5.
-4. M3, then A6, then captures, README, design sheet and videos.
-
 ## Shared conventions (don't change these)
 - Big numbers on the wire are lowercase hex strings: `format(x, "x")`, read back with `int(s, 16)`.
 - Everything signed or hashed uses `encoding.canonical_json`. Proof challenges use `encoding.H(label, ..., q=Q)`.
@@ -56,14 +49,3 @@ p, q, g = 4 and `group_element_ok`.
 - Private files go in `runtime/data/<name>/`. Public files go in `runtime/data/public/`: `founder.pub`, certificates, `commitments.json`, `vault.json`.
 - Messages are JSON with a `"type"` field, sent through the encrypted channel.
 - Log every check with its values (first 8 hex digits), like the examples in the Overview.
-
-## Prompt to paste into your AI (put your name)
-```
-I am <NAME> in a 3-person team. Read docs/TEAM_PLAN.md, the starter README and the
-docstrings in treasury/. Only edit the files TEAM_PLAN.md gives to <NAME>. Keep the
-starter's function names. If I need a function from someone else's file, call it with the
-signature in its docstring and tell me what I'm waiting for. Follow the "Shared conventions"
-exactly. GROUP must appear in every certificate, hash, signature and HKDF info.
-Build my part of Milestone 1, then 2, then 3, with a unittest for each function in tests/.
-Explain each piece to me in plain words as you go: I will be asked about it live.
-```
