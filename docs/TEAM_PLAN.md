@@ -13,6 +13,14 @@ p, q, g = 4 and `group_element_ok`.
 - **Every person commits their own work** from their own GitHub account. The commit history is graded.
 - **The examiner asks everyone about every part of the code** and gives new inputs live: change one character of a signed request, replay a login, open with 2-of-4 or 4-of-5, make *any* member (e.g. M4) cheat, show where GROUP enters a hash and a certificate.
 
+## How nobody has to wait
+1. Everyone codes against the **functions and formats listed at the end of this file**, not against each other's finished code.
+2. Everyone tests their own part with their own tests, never with someone else's unfinished code:
+   - **Emad:** the handshake and Mallory on a local socket pair, in his tests.
+   - **Mariam:** pure maths on plain numbers, with no network.
+   - **Abdelrahman:** the server and member over a temporary `PlainConnection` (the starter's `send_json`/`recv_json` with the same `send`/`recv`/`peer_name` as `SecureConnection`). He swaps in Emad's real connection when it's merged.
+3. Only the full end-to-end run needs everything merged. Merge often, so that run happens early.
+
 ## Who owns which files (only edit your own, so nobody gets a merge conflict)
 | Person | Files |
 |---|---|
@@ -25,7 +33,7 @@ p, q, g = 4 and `group_element_ok`.
 ### Milestone 1: secure channel and login
 | Emad | Abdelrahman | Mariam |
 |---|---|---|
-| Certificate signing and checking (signature, group, name, expiry). The 3-message signed handshake, ECDH, HKDF, AES-GCM frames with counters 0, 1, 2… `--weak unsigned-handshake` and `--weak no-encryption`. **Attack A1**: the Mallory proxy on port 6000. Replaying a frame. Wireshark captures 1, 2, 3, 6 | Registering X_M = g^x_M. Interactive login (R, then e, then z, then the check g^z = R·X^e). Non-interactive login (server sends N, member sends R and z with e = H("login", name, X_M, R, N), each N accepted only once). Signed requests with seq and the ledger. Rewrite `server.py` / `member.py` so they use Emad's channel: the member connects once, logs in, then takes commands typed in its terminal | `founder.py`: founder key and `founder.pub`, keys and certificates for server and M1–M5. Three bad certificates for the refusal demo (wrong signer, wrong group, wrong name) |
+| Certificate signing and checking (signature, group, name, expiry). The 3-message signed handshake, ECDH, HKDF, AES-GCM frames with counters 0, 1, 2… `--weak unsigned-handshake` and `--weak no-encryption`. **Attack A1**: the Mallory proxy on port 6000. Replaying a frame. Wireshark captures 1, 2, 3, 6 | Registering X_M = g^x_M. Interactive login (R, then e, then z, then the check g^z = R·X^e). Non-interactive login (server sends N, member sends R and z with e = H("login", name, X_M, R, N), each N accepted only once). Signed requests with seq and the ledger. A `keygen` command in `server.py` / `member.py` (each program makes its own key pair). Rewrite `server.py` / `member.py` so they use Emad's channel: the member connects once, logs in, then takes commands typed in its terminal | `founder.py`: founder key and `founder.pub`. Certificates for the public keys of server and M1–M5 (each program makes its own key pair, because private keys never leave their owner). Three bad certificates for the refusal demo (wrong signer, wrong group, wrong name) |
 
 ### Milestone 2: the treasury key
 | Emad | Abdelrahman | Mariam |
@@ -49,3 +57,89 @@ p, q, g = 4 and `group_element_ok`.
 - Private files go in `runtime/data/<name>/`. Public files go in `runtime/data/public/`: `founder.pub`, certificates, `commitments.json`, `vault.json`.
 - Messages are JSON with a `"type"` field, sent through the encrypted channel.
 - Log every check with its values (first 8 hex digits), like the examples in the Overview.
+
+## Functions between people (fixed: build exactly these names and arguments)
+Maths functions take and return Python `int`s. Converting to and from hex happens at the
+message boundary, in `server.py` / `member.py`. Public keys are passed as PEM strings.
+Functions with a weak mode take `weak=frozenset()`, the set of `--weak` names in use.
+
+**Emad: `certificates.py`**
+| Function | Returns |
+|---|---|
+| `save_private_key(key, path)` / `load_private_key(path)` | `None` / key |
+| `public_key_pem(key)` / `load_public_key(pem)` | `str` / public key |
+| `sign(private_key, value)` | ECDSA-SHA256 over `canonical_json(value)`, DER as hex `str` |
+| `verify_signature(public_key_pem, value, sig_hex)` | `bool`, never raises |
+| `create_certificate(founder_private_key, name, public_key_pem, expires)` (starter) | `Certificate` |
+| `verify_certificate(certificate, founder_public_key_pem, expected_name)` (starter) | `bool` |
+
+**Emad: `channel.py`**
+| Function | Returns |
+|---|---|
+| `generate_p256_keypair()` (starter) | private key |
+| `client_handshake(sock, name, private_key, certificate, founder_public_key_pem, weak=frozenset())` | `SecureConnection` |
+| `server_handshake(sock, private_key, certificate, founder_public_key_pem, weak=frozenset())` | `SecureConnection` (its `peer_name` is the member's name) |
+| `SecureConnection.send(obj)` / `.recv()` / `.close()`, plus `.peer_name`, `.peer_certificate` (dict) | `recv` returns the dict, raises `ChannelError` on a bad frame, `None` when the peer closed |
+| `ChannelError` | exception |
+
+**Mariam: `sharing.py`** (starter names)
+| Function | Returns |
+|---|---|
+| `make_shares(secret, t, n, q)` | `(coefficients, shares)`, where `shares[i - 1] = f(i)` |
+| `make_commitments(coefficients, p, g)` | `[C_0, ..., C_{t-1}]` |
+| `verification_key(commitments, i, p)` | `h_i` |
+| `verify_share(share, member_index, commitments, p, q, g, weak=frozenset())` | `bool` (always `True` with `no-share-check`) |
+| `lagrange_coefficient(i, selected_indices, q)` | `lambda_i` |
+
+**Mariam: `opening.py`**
+| Function | Returns |
+|---|---|
+| `make_decryption_share(share, member_index, c1, h_i, weak=frozenset(), cheat=False)` | `{"i", "d", "proof": {"T1", "T2", "z"}}` (proof is `None` with `no-proof`; `cheat` multiplies `d` by g) |
+| `verify_decryption_share(member_index, c1, h_i, d, proof, weak=frozenset())` | `bool` |
+| `combine_decryption_shares(c2, shares)` | `m`, where `shares = {i: d_i}` |
+
+**Mariam: `vault.py`**
+| Function | Returns |
+|---|---|
+| `make_vault(h, data)` | `{"c1", "c2", "nonce", "ciphertext"}`. `u`, `r` and `m` are erased inside |
+| `open_vault(vault, m)` | the file `bytes`; raises if m is wrong |
+
+**Mariam: `voting.py`**
+| Function | Returns |
+|---|---|
+| `encrypt_vote(vote, public_key, p, q, g)` (starter) | `(c1, c2)` |
+| `make_ballot(private_key, name, vote_number, vote, h, weak=frozenset())` | `{"vote", "c1", "c2", "sig"}` (`sig` is `None` with `unsigned-ballots`) |
+| `verify_ballot(public_key_pem, name, vote_number, c1, c2, sig, weak=frozenset())` | `bool` |
+| `aggregate_ballots(ballots)` | `(C1, C2)` from a list of `(c1, c2)` |
+| `find_total(m, n)` | `T` with `g^T = m`, or `None` |
+
+**Abdelrahman: `login.py` / `requests.py`** (starter names)
+| Function | Returns |
+|---|---|
+| `register_login_secret`, `make_interactive_response`, `verify_interactive_login` | as in the starter docstrings |
+| `make_noninteractive_response(name, x_M, X_M, N, weak=frozenset())` / `verify_noninteractive_login(name, X_M, R, z, N, weak=frozenset())` | `(R, z)` / `bool` |
+| `sign_request(private_key, group, name, seq, op, body)` | `{"type": "request", "op", "seq", "body", "sig"}` |
+| `verify_request(public_key_pem, request, last_sequence)` | `bool` |
+
+## Files (fixed)
+| File | Written by | Contents |
+|---|---|---|
+| `runtime/data/<name>/key.pem` | the program itself (`keygen`) | its private key |
+| `runtime/data/public/<name>.pub.pem` | the program itself (`keygen`) | its public key, for the founder to certify |
+| `runtime/data/public/founder.pub` | founder | the founder's public key (PEM) |
+| `runtime/data/public/<name>.cert.json` | founder | the certificate |
+| `runtime/data/<Mi>/share.json` | founder | `{"i": i, "s": hex}`: "handed over in person" |
+| `runtime/data/public/commitments.json` | founder | `{"t", "n", "C": [hex], "sig"}` |
+| `runtime/data/public/vault.json` | founder | `{"c1", "c2", "nonce", "ciphertext", "sig"}`, all hex |
+| `runtime/data/<Mi>/login.json` | member | `{"x_M": hex}` |
+
+## Messages inside the channel (fixed; Mallory reads them too)
+| Step | Member sends | Server answers |
+|---|---|---|
+| Register | `{"type": "register", "X": hex}` | `{"type": "result", "ok", "error"?}` |
+| Interactive login | `{"type": "login", "R": hex}`, then `{"type": "response", "z": hex}` | `{"type": "challenge", "e": hex}`, then `result` |
+| Non-interactive login | `{"type": "login-ni"}`, then `{"type": "login-ni-response", "R": hex, "z": hex}` | `{"type": "nonce", "N": hex}`, then `result` |
+| Signed request | `{"type": "request", "op", "seq", "body", "sig"}`. `op` is one of `spend`, `open-vault`, `decryption-share`, `vote-request` | `result` (plus `"opening"` or `"vote"` number when one is created) |
+| Decryption share | a `request` with `op` `decryption-share`, body `{"opening", "i", "d", "proof"}` | `result` |
+| Ballot | `{"type": "ballot", "vote", "c1", "c2", "sig"}` (its own ballot signature, not a request) | `result` |
+| Server pushes work | | `{"type": "open-request", "opening", "c1"}` / `{"type": "vote-open", "vote", "request"}` |
