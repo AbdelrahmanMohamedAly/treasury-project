@@ -139,7 +139,10 @@ Functions with a weak mode take `weak=frozenset()`, the set of `--weak` names in
 | Register | `{"type": "register", "X": hex}` | `{"type": "result", "ok", "error"?}` |
 | Interactive login | `{"type": "login", "R": hex}`, then `{"type": "response", "z": hex}` | `{"type": "challenge", "e": hex}`, then `result` |
 | Non-interactive login | `{"type": "login-ni"}`, then `{"type": "login-ni-response", "R": hex, "z": hex}` | `{"type": "nonce", "N": hex}`, then `result` |
-| Signed request | `{"type": "request", "op", "seq", "body", "sig"}`. `op` is one of `spend`, `open-vault`, `decryption-share`, `vote-request` | `result` (plus `"opening"` or `"vote"` number when one is created) |
+| Signed request | `{"type": "request", "op", "seq", "body", "sig"}`. `op` is one of `spend`, `open-vault`, `get-opening`, `decryption-share`, `vote-request`, `close-vote` | `result` (plus `"opening"` or `"vote"` number when one is created) |
 | Decryption share | a `request` with `op` `decryption-share`, body `{"opening", "i", "d", "proof"}` | `result` |
 | Ballot | `{"type": "ballot", "vote", "c1", "c2", "sig"}` (its own ballot signature, not a request) | `result` |
-| Server pushes work | | `{"type": "open-request", "opening", "c1"}` / `{"type": "vote-open", "vote", "request"}` |
+| Fetch what to decrypt | a `request` with `op` `get-opening`, body `{"opening"}` | `result` with `"c1"` (vault or vote total) |
+
+Members read `commitments.json` and `vault.json` themselves (they're public), so `h` and each `h_i` need no message.
+The number of a new opening or vote is printed by the member who asked; the others type it into their own `share <number>` command.
