@@ -6,10 +6,12 @@ p, q, g = 4 and `group_element_ok`.
 
 ## The rules that shape this plan
 - **Build on this starter.** Keep its files and function names.
-- **Attacks: A1 and A5 are mandatory, plus at most one bonus.** We pick **A6**, and only if there's time. Don't build A2, A3, A4 or A7.
-- **Skip the non-interactive login.** It's only needed for A4.
+- **Build every "What you build" step of all 3 milestones,** including the **non-interactive login**. M1 "Show live" says members "log in both ways".
+- **Attacks: A1 and A5 are mandatory, plus at most one bonus.** The Overview says each group "may choose any one" of A2, A3, A4, A6, A7. We pick **A6**, and only if there's time.
+- **Weak modes we need:** `unsigned-handshake` (A1), `no-proof` (A5), `no-share-check` (A6), and `no-encryption` (only for capture 1_plain).
+- **Captures:** 1_plain, 2_secure, 3_A1_mitm, 6_replayed_frame. Captures 4 and 5 are only for A3 / A4.
 - **Every person commits their own work** from their own GitHub account. The commit history is graded.
-- **The examiner asks everyone about every part of the code.** Read the other two people's files before the demo.
+- **The examiner asks everyone about every part of the code** and gives new inputs live: change one character of a signed request, replay a login, open with 2-of-4 or 4-of-5, make *any* member (e.g. M4) cheat, show where GROUP enters a hash and a certificate.
 
 ## Who owns which files (only edit your own, so nobody gets a merge conflict)
 | Person | Files |
@@ -23,12 +25,12 @@ p, q, g = 4 and `group_element_ok`.
 ### Milestone 1: secure channel and login
 | Emad | Abdelrahman | Mariam |
 |---|---|---|
-| Certificate signing and checking (signature, group, name, expiry). The 3-message signed handshake, ECDH, HKDF, AES-GCM frames with counters 0, 1, 2… `--weak unsigned-handshake` and `--weak no-encryption`. **Attack A1**: the Mallory proxy on port 6000. Replaying a frame. Wireshark captures 1, 2, 3, 6 | Registering X_M = g^x_M. Interactive login (R, then e, then z, then the check g^z = R·X^e). Signed requests with seq and the ledger. Rewrite `server.py` / `member.py` so they use Emad's channel: the member connects once, logs in, then takes commands typed in its terminal | `founder.py`: founder key and `founder.pub`, keys and certificates for server and M1–M5. Three bad certificates for the refusal demo (wrong signer, wrong group, wrong name) |
+| Certificate signing and checking (signature, group, name, expiry). The 3-message signed handshake, ECDH, HKDF, AES-GCM frames with counters 0, 1, 2… `--weak unsigned-handshake` and `--weak no-encryption`. **Attack A1**: the Mallory proxy on port 6000. Replaying a frame. Wireshark captures 1, 2, 3, 6 | Registering X_M = g^x_M. Interactive login (R, then e, then z, then the check g^z = R·X^e). Non-interactive login (server sends N, member sends R and z with e = H("login", name, X_M, R, N), each N accepted only once). Signed requests with seq and the ledger. Rewrite `server.py` / `member.py` so they use Emad's channel: the member connects once, logs in, then takes commands typed in its terminal | `founder.py`: founder key and `founder.pub`, keys and certificates for server and M1–M5. Three bad certificates for the refusal demo (wrong signer, wrong group, wrong name) |
 
 ### Milestone 2: the treasury key
 | Emad | Abdelrahman | Mariam |
 |---|---|---|
-| Test the M2 flow end to end, record the A1 video, start the captures folder | Member commands: `open` (ask to open the vault) and `share <id>` (send d_i with proof). The server collects d_i, checks each proof, combines once t are accepted. t and n come from the command line | Shamir shares, commitments C_k, share check g^s_i = h_i, Lagrange coefficients. `opening.py`: d_i = c1^s_i with its proof, the proof check, combining. **Attack A5**: `--weak no-proof` plus a cheating member. `vault.py`: encrypt the file under a key from m. The founder erases s, a_k, u, r |
+| Test the M2 flow end to end, record the A1 video, start the captures folder | Member commands: `open` (ask to open the vault) and `share <id>` (send d_i with proof). The server collects d_i, checks each proof, combines once t are accepted. t and n come from the command line | Shamir shares, commitments C_k, share check g^s_i = h_i, Lagrange coefficients. `opening.py`: d_i = c1^s_i with its proof, the proof check, combining. **Attack A5**: `--weak no-proof` plus a `--cheat` option that works for any member (the examiner may say "make M4 cheat"). `vault.py`: encrypt the file under a key from m. The founder erases s, a_k, u, r |
 
 ### Milestone 3: private vote
 | Emad | Abdelrahman | Mariam |
