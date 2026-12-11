@@ -54,7 +54,7 @@ p, q, g = 4 and `group_element_ok`.
 - Big numbers on the wire are lowercase hex strings: `format(x, "x")`, read back with `int(s, 16)`.
 - Everything signed or hashed uses `encoding.canonical_json`. Proof challenges use `encoding.H(label, ..., q=Q)`.
 - Run `config.group_element_ok(u)` on every group element you receive.
-- Private files go in `runtime/data/<name>/`. Public files go in `runtime/data/public/`: `founder.pub`, certificates, `commitments.json`, `vault.json`.
+- Private files go in `runtime/data/<name>/`. Public files go in `runtime/data/public/`: `founder.pub` and certificates. The founder "uploads" `commitments.json` and `vault.json` to the server by writing them to `runtime/data/server/`.
 - Messages are JSON with a `"type"` field, sent through the encrypted channel.
 - Log every check with its values (first 8 hex digits), like the examples in the Overview.
 
@@ -131,8 +131,8 @@ Functions with a weak mode take `weak=frozenset()`, the set of `--weak` names in
 | `runtime/data/public/founder.pub` | founder | the founder's public key (PEM) |
 | `runtime/data/public/<name>.cert.json` | founder | the certificate |
 | `runtime/data/<Mi>/share.json` | founder | `{"i": i, "s": hex}`: "handed over in person" |
-| `runtime/data/public/commitments.json` | founder | `{"t", "n", "C": [hex], "sig"}` |
-| `runtime/data/public/vault.json` | founder | `{"c1", "c2", "nonce", "ciphertext", "sig"}`, all hex |
+| `runtime/data/server/commitments.json` | founder | `{"t", "n", "C": [hex], "sig"}` |
+| `runtime/data/server/vault.json` | founder | `{"c1", "c2", "nonce", "ciphertext", "sig"}`, all hex |
 | `runtime/data/<Mi>/login.json` | member | `{"x_M": hex}` |
 
 ## Messages inside the channel (fixed; Mallory reads them too)
@@ -141,10 +141,10 @@ Functions with a weak mode take `weak=frozenset()`, the set of `--weak` names in
 | Register | `{"type": "register", "X": hex}` | `{"type": "result", "ok", "error"?}` |
 | Interactive login | `{"type": "login", "R": hex}`, then `{"type": "response", "z": hex}` | `{"type": "challenge", "e": hex}`, then `result` |
 | Non-interactive login | `{"type": "login-ni"}`, then `{"type": "login-ni-response", "R": hex, "z": hex}` | `{"type": "nonce", "N": hex}`, then `result` |
-| Signed request | `{"type": "request", "op", "seq", "body", "sig"}`. `op` is one of `spend`, `open-vault`, `get-opening`, `decryption-share`, `complaint`, `vote-request`, `close-vote` | `result` (plus `"opening"` or `"vote"` number when one is created) |
+| Signed request | `{"type": "request", "op", "seq", "body", "sig"}`. `op` is one of `spend`, `get-commitments`, `open-vault`, `get-opening`, `decryption-share`, `complaint`, `vote-request`, `close-vote` | `result` (plus `"opening"` or `"vote"` number when one is created) |
 | Decryption share | a `request` with `op` `decryption-share`, body `{"opening", "i", "d", "proof"}` | `result` |
 | Ballot | `{"type": "ballot", "vote", "c1", "c2", "sig"}` (its own ballot signature, not a request) | `result` |
 | Fetch what to decrypt | a `request` with `op` `get-opening`, body `{"opening"}` | `result` with `"c1"` (vault or vote total) |
 
-Members read `commitments.json` and `vault.json` themselves (they're public), so `h` and each `h_i` need no message.
+Members get the signed commitments from the server (request `get-commitments`, M2 step 2) and check the founder's signature; `h` and each `h_i` are computed from them. Each member checks its share right after logging in.
 The number of a new opening or vote is printed by the member who asked; the others type it into their own `share <number>` command.
