@@ -1,0 +1,6 @@
+M1       00:10:22  secure channel established with server on port 6000 (weak=['unsigned-handshake'])
+M1       00:10:36  login: R=d8395bca e=af9f6c5f z=27237fbd -> OK
+M1       00:10:36  request seq 5 get-commitments {} -> OK
+M1       00:10:36  commitments from server: group 13003657-16002801-16008331, founder signature OK
+M1       00:10:37  share check: g^s_1=118d3e13 h_1=118d3e13: OK
+M1       00:10:41  request seq 6 spend {"amount": 50, "reason": "pizza"} -> OK

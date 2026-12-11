@@ -474,21 +474,26 @@ from the X the server receives (Mallory's log prints both).
 
 ## 6b. Evidence
 
-All submitted evidence is stored in `submission/`.
+### Milestone 1 captures (submission)
 
-### Milestone 1 captures
+Each capture is in its own folder in `captures/`, together with the log files of all programs from the same run:
 
-- `submission/evidence/1_plain.pcapng` — unencrypted communication.
-- `submission/evidence/2_secure.pcapng` — secure handshake and encrypted communication.
-- `submission/evidence/A1/3_A1_mitm.pcapng` — A1 man-in-the-middle demonstration.
-- `submission/evidence/replay/6_replayed_frame.pcapng` — replayed encrypted frame demonstration.
+| Folder | Capture | Logs from the same run | What to point at |
+|---|---|---|---|
+| `captures/1_plain/` | `1_plain.pcapng` | server, M1 (and the setup logs) | R, e, z of the login and the `spend` request, readable in clear |
+| `captures/2_secure/` | `2_secure.pcapng` | server, M1 | The 3 handshake messages in clear (GROUP in both certificates, X, Y), then only ciphertext with nonce counter 0, 1, 2, 3 |
+| `captures/3_A1_mitm/` | `3_A1_mitm.pcapng` | server, Mallory, M1 | Two TCP connections (M1 to 6000, Mallory to 5050); the X that M1 sends differs from the X the server receives |
+| `captures/6_replayed_frame/` | `6_replayed_frame.pcapng` | server, Mallory, M1 | The frame with nonce counter 0 sent twice, then the server's FIN |
 
-### Logs
+Captures 4 and 5 are only for attacks A3 and A4, which we did not choose.
 
-- `submission/logs/` contains the collected program logs.
-- `submission/evidence/A5/` contains the A5 weak and secure demonstration logs.
+### Earlier evidence (Emad)
 
-The A1 and A5 screen recordings are submitted separately by the responsible team members.
+`submission/` holds Emad's earlier captures, logs and the A1/A5 screenshots (`A1_Evidence/`, `A5_Evidence/`).
+Its secure capture was replaced by `captures/2_secure/` because it started after the handshake.
+
+The A1, A5 and A6 screen recordings are submitted with the project.
+
 ## 7. Replay Protection
 
 The secure channel uses a monotonically increasing counter for each encrypted frame.

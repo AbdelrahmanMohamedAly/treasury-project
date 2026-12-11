@@ -1,0 +1,13 @@
+server   23:46:40  key pair created; public key in runtime\data\public\server.pub.pem for the founder to certify
+server   23:58:16  listening on 127.0.0.1:5050 group=13003657-16002801-16008331 weak=['no-encryption']
+server   23:58:34  handshake from M1: certificate OK (group 13003657-16002801-16008331, expires 2027-01-10), signature OK
+server   23:58:34  secure channel established with M1
+server   23:58:45  register M1: X_M=c9746a59 stored
+server   23:58:49  login M1: R=3849fb8e e=2d720d15 z=5845c697 g^z = R*X^e: OK
+server   23:58:49  login M1 OK
+server   23:58:49  request M1 seq 1 get-commitments {}: signature OK
+server   23:58:49  commitments sent to M1: t=3 n=5 C_0=h=6f2422bd (signed by the founder)
+server   23:58:49  request M1 seq 1 get-commitments: signature OK, added to ledger (entry 1)
+server   23:59:00  request M1 seq 2 spend {"amount": 50, "reason": "pizza"}: signature OK
+server   23:59:00  request M1 seq 2 spend: signature OK, added to ledger (entry 2)
+server   00:00:04  M1 disconnected

@@ -1,0 +1,9 @@
+mallory  00:20:02  Mallory listening on 127.0.0.1:6000 (replay), forwarding to 127.0.0.1:5050
+mallory  00:20:10  Member connected from 127.0.0.1:64057; relaying bytes unchanged to the server
+mallory  00:20:10  handshake message from member forwarded (568 bytes, in clear)
+mallory  00:20:10  handshake message from member forwarded (150 bytes, in clear)
+mallory  00:20:14  captured encrypted frame: nonce counter=0, 563 bytes, ciphertext=39b3926e994ebfc2
+mallory  00:20:14  REPLAYED the same frame (nonce counter=0 again) to the server
+mallory  00:20:14  encrypted frame forwarded: nonce counter=1
+mallory  00:20:14  server closed the connection
+mallory  00:20:14  relay stopped: [WinError 10053] An established connection was aborted by the software in your host machine

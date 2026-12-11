@@ -1,0 +1,15 @@
+mallory  00:10:08  Mallory listening on 127.0.0.1:6000
+mallory  00:10:08  Forwarding to server 127.0.0.1:5050
+mallory  00:10:22  Member connected from 127.0.0.1:51119
+mallory  00:10:22  Intercepted M1's certificate and X=048d9eac
+mallory  00:10:22  sent the server M1's certificate with MY X=041cf11b (not 048d9eac); sent M1 MY Y=04e9d0fa
+mallory  00:10:22  A1 SUCCESS: two independent handshakes established.
+mallory  00:10:22  Mallory can read and forward application messages.
+mallory  00:10:36  INTERCEPTED MEMBER -> SERVER: {"R": "d8395bca..", "type": "login"}
+mallory  00:10:36  INTERCEPTED SERVER -> MEMBER: {"e": "af9f6c5f..", "type": "challenge"}
+mallory  00:10:36  INTERCEPTED MEMBER -> SERVER: {"type": "response", "z": "27237fbd.."}
+mallory  00:10:36  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  00:10:36  INTERCEPTED MEMBER -> SERVER: {"body": {}, "op": "get-commitments", "seq": 5, "sig": "30450220..", "type": "request"}
+mallory  00:10:36  INTERCEPTED SERVER -> MEMBER: {"commitments": {"C": ["6f2422bd..", "c8fecd7a..", "66182461.."], "group": "13003657..", "n": 5, "sig": "30450220..", "t": 3}, "ok": true, "type": "result"}
+mallory  00:10:41  INTERCEPTED MEMBER -> SERVER: {"body": {"amount": 50, "reason": "pizza"}, "op": "spend", "seq": 6, "sig": "30450221..", "type": "request"}
+mallory  00:10:41  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}

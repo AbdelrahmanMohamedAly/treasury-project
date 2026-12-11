@@ -1,0 +1,6 @@
+M1       00:06:27  secure channel established with server on port 5050 (weak=none)
+M1       00:06:40  login: R=afb841da e=fd234069 z=71627da7 -> OK
+M1       00:06:40  request seq 3 get-commitments {} -> OK
+M1       00:06:40  commitments from server: group 13003657-16002801-16008331, founder signature OK
+M1       00:06:40  share check: g^s_1=118d3e13 h_1=118d3e13: OK
+M1       00:06:45  request seq 4 spend {"amount": 50, "reason": "pizza"} -> OK
