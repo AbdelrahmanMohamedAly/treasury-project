@@ -52,7 +52,7 @@ def change_request(message, new_amount, log):
             and message.get("op") == "spend" and isinstance(message.get("body"), dict)):
         old = message["body"].get("amount")
         message = dict(message, body=dict(message["body"], amount=new_amount))
-        log.info("CHANGED request seq %s spend: amount %s -> %s, kept M's signature sig=%s",
+        log.info("CHANGED request seq %s spend: amount %s -> %s, kept the member's signature sig=%s",
                  message.get("seq"), old, new_amount, str(message.get("sig"))[:8])
     return message
 
@@ -248,7 +248,7 @@ def relay_and_replay(member_sock, address, host, server_port, log):
                 pass
 
         threading.Thread(target=server_to_member, daemon=True).start()
-        count = 0
+        replayed = False
         while True:
             header = channel.recv_exact(member_sock, 4)
             if not header:
@@ -256,10 +256,10 @@ def relay_and_replay(member_sock, address, host, server_port, log):
             length = int.from_bytes(header, "big")
             frame = channel.recv_exact(member_sock, length)
             server_sock.sendall(header + frame)
-            count += 1
-            if count <= 3:
-                log.info("handshake message %d from member forwarded (%d bytes, in clear)", count, length)
-            elif count == 4:
+            if frame[:1] == b"{":  # handshake messages 1 and 3 are plain JSON
+                log.info("handshake message from member forwarded (%d bytes, in clear)", length)
+            elif not replayed:
+                replayed = True
                 counter = int.from_bytes(frame[:12], "big")
                 log.info("captured encrypted frame: nonce counter=%d, %d bytes, ciphertext=%s",
                          counter, length, frame[12:20].hex())
