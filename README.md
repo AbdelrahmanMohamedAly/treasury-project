@@ -261,24 +261,32 @@ share NUMBER
 
 ## 6. Evidence
 
-The following folders contain supporting screenshots and logs:
+All submitted evidence is stored in `submission/`.
 
-```text
-A1_Evidence/
-    A1_Weak_Handshake_Success.png
-    A1_Secure_Handshake_Refused.png
+### Milestone 1 captures
 
-A5_Evidence/
-    A5_Cheating_Member.png
-    A5_Secure_Proof_Rejected.png
-    A5_Secure_Vault_Opened.png
-    A5_Weak_Mode_Vault_Failed.png
-    logs/
-```
+- `submission/evidence/1_plain.pcapng` — unencrypted communication.
+- `submission/evidence/2_secure.pcapng` — secure handshake and encrypted communication.
+- `submission/evidence/A1/3_A1_mitm.pcapng` — A1 man-in-the-middle demonstration.
+- `submission/evidence/replay/6_replayed_frame.pcapng` — replayed encrypted frame demonstration.
 
-Required Wireshark captures and attack screen recordings must also be included according to the official project submission requirements. Screenshots alone do not replace the required packet captures or recordings.
+### Logs
 
-## 7. Project Structure
+- `submission/logs/` contains the collected program logs.
+- `submission/evidence/A5/` contains the A5 weak and secure demonstration logs.
+
+The A1 and A5 screen recordings are submitted separately by the responsible team members.
+## 7. Replay Protection
+
+The secure channel uses a monotonically increasing counter for each encrypted frame.
+
+- Each outgoing frame uses the next counter value as its nonce.
+- The receiver checks that the received counter matches the expected value.
+- Replayed or out-of-order frames are rejected.
+- The server closes the connection when replay protection detects an invalid frame.
+
+The replay demonstration is captured in `submission/evidence/replay/6_replayed_frame.pcapng`.
+## 8. Project Structure
 
 ```text
 treasury-project/
@@ -303,7 +311,7 @@ treasury-project/
 â””â”€â”€ README.md
 ```
 
-## 8. Security Notes
+## 9. Security Notes
 
 - Cryptographic randomness must use secure randomness sources.
 - Private keys, login secrets, Shamir shares, and plaintext vault keys must not be exposed in logs.
@@ -313,7 +321,7 @@ treasury-project/
 - Mallory's A1 proxy listens on port `6000`.
 - The vault uses a 3-of-5 threshold.
 
-## 9. Attack Summary
+## 10. Attack Summary
 
 | Attack | Weakness | Security Fix | Requirement |
 |---|---|---|---|
@@ -321,3 +329,4 @@ treasury-project/
 | A5 | Missing decryption proof | Verify Chaumâ€“Pedersen proofs | Mandatory |
 
 Optional attacks are not claimed as completed in this README.
+
