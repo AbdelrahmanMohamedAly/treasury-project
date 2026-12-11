@@ -2,10 +2,18 @@
 
 ## Group Information
 
-- **Group ID:** `13003657-16002801-16008331`
-- **Group size:** 5 members
-- **Threshold:** 3 out of 5 members
-- **Members:** M1, M2, M3, M4, M5
+- **GROUP:** `13003657-16002801-16008331` (our student IDs, sorted and joined with `-`)
+- **Students:**
+
+| Name | Student ID |
+|---|---|
+| Mariam Ehab | 13003657 |
+| Emad Ahmed Zakaria | 16002801 |
+| Abdelrahman Mohamed Aly | 16008331 |
+
+- **Programs:** `founder`, `server`, members `M1` to `M5`, and `mallory` for the attacks. Each runs in its own terminal.
+- **Threshold:** t = 3 of n = 5 by default. Both are founder options (`--t`, `--n`), not fixed in the code.
+- **Attacks:** A1 and A5 (mandatory) and **A6** (our bonus attack).
 
 ## 1. Requirements
 
@@ -24,11 +32,22 @@ python -m pip install -r requirements.txt
 For every new PowerShell terminal:
 
 ```powershell
-cd C:\Users\LOQ\Desktop\treasury-project
+cd <path to the treasury-project folder>
 .\.venv\Scripts\Activate.ps1
 ```
 
 ## 2. Initial Setup
+
+### Fresh start (as in the live evaluation)
+
+Delete all old keys, certificates, shares, the vault, the server state and the logs:
+
+```powershell
+Remove-Item -Recurse -Force runtime
+```
+
+Then run every step below. Each program creates its own key pair; private keys stay in
+`runtime/data/<name>/` and never leave it.
 
 Generate the server key pair:
 
@@ -52,9 +71,20 @@ Run the founder setup:
 python -m treasury.founder --t 3 --n 5
 ```
 
-This generates the certificates, member shares, commitments, and encrypted vault data.
+The founder:
 
-Run the initial setup when provisioning a fresh project environment. Do not regenerate keys or founder data during an ordinary demonstration unless intentionally resetting the environment.
+- creates its own key pair and `runtime/data/public/founder.pub`, which every program uses to check certificates;
+- signs a certificate for the server and for M1 to M5 (`runtime/data/public/<name>.cert.json`), plus three bad
+  certificates for the refusal demo (wrong signer, wrong group, wrong name);
+- picks a random s, gives member i its share s_i in `runtime/data/Mi/share.json` (only that member's folder);
+- signs the commitments C_0..C_(t-1) and the vault (c_1, c_2 and the AES-GCM encrypted file), and uploads both to
+  the server's folder `runtime/data/server/`;
+- erases s, the coefficients, u and r. No file holds s.
+
+To choose the text inside the vault: `python -m treasury.founder --t 3 --n 5 --vault-text "Club treasury: 1000 EGP"`.
+
+Every run of the founder makes a new founder key and new certificates, so restart the server and all members
+after running it.
 
 ## 3. Starting the Secure System
 
@@ -79,10 +109,17 @@ python -m treasury.member --name M3
 ```
 
 ```powershell
+python -m treasury.member --name M4
+```
+
+```powershell
 python -m treasury.member --name M5
 ```
 
 Members connect through the authenticated handshake and then accept interactive commands in their own terminals.
+The first time after a fresh start, each member types `register` once (it sends X_M = g^x_M; the server keeps the
+first one). After that, a member logs in with `login` or `login-ni` each time it starts. Right after logging in,
+each member gets the founder's commitments from the server and checks its own share (g^s_i = h_i).
 
 ### Member Commands
 
@@ -93,12 +130,85 @@ Commands are typed inside the running member terminal:
 | `register` | Register the member's login public value |
 | `login` | Perform interactive authentication |
 | `login-ni` | Perform non-interactive authentication |
-| `check-share` | Verify the member's share against commitments |
-| `open` | Request a vault opening |
-| `share NUMBER` | Submit a decryption share for an opening |
+| `spend AMOUNT REASON` | Signed request, e.g. `spend 50 pizza`; added to the server's ledger |
+| `check-share` | Check the share again (it also runs by itself after every login); a failed check sends a signed complaint |
+| `open` | Signed request to open the vault; prints the opening number |
+| `share NUMBER` | Send d_i = c_1^(s_i) with its proof for that opening (the vault, or a vote total) |
+| `vote-request AMOUNT REASON` | Signed spending request that opens a vote; prints the vote number |
+| `vote NUMBER yes` / `vote NUMBER no` | Send an encrypted, signed ballot for that vote |
+| `close-vote NUMBER` | Close a vote before all n members have voted; prints the opening number of the total |
 | `quit` | Exit the member program |
 
-For a vault-opening demonstration, authenticate the required members, request an opening using `open`, and submit shares using `share NUMBER`. The threshold is 3 valid shares.
+### Milestone 1: log in both ways and send signed requests
+
+In M1 and M2 (after `register` the first time):
+
+```text
+login
+spend 50 pizza
+login-ni
+spend 20 drinks
+```
+
+The server log shows each login with `g^z = R*X^e: OK` and each request with `signature OK, added to ledger`.
+The ledger is in `runtime/data/server/state.json`.
+
+### Milestone 2: open the vault
+
+All five members logged in. In M1:
+
+```text
+open
+```
+
+M1 prints the opening number (1 the first time). In M1, M3 and M5:
+
+```text
+share 1
+```
+
+The server checks each proof and, after 3 accepted shares, logs `VAULT OPENED by M1, M3, M5: '...'` and saves the
+file to `runtime/data/server/opened_vault_1.txt`. Open it again with the other set: `open` in M1 (opening 2),
+then `share 2` in M2, M4 and M5. The file is the same. With only two shares the vault stays closed.
+
+### Milestone 3: private spending vote
+
+In M1:
+
+```text
+vote-request 50 pizza
+```
+
+M1 prints the vote number (1 the first time). In each of M1 to M5, for example:
+
+```text
+vote 1 yes
+```
+
+(M1 yes, M2 yes, M3 no, M4 yes, M5 no). After the fifth ballot the server multiplies the ballots and logs
+`vote 1 closed with 5 ballots ... -> opening N`. In any three members:
+
+```text
+share N
+```
+
+The server logs `VOTE 1 (...): g^T = m for T=3 -> 3 yes of 5 ballots -> PASSED`. A request passes if T >= 3.
+The server log never shows a single vote, only c_1 and c_2 of each ballot.
+
+### Other values of t and n
+
+The examiner may ask for another threshold, for example 2 of 4 or 4 of 5. Run the founder again, then restart
+the server and the members:
+
+```powershell
+python -m treasury.founder --t 2 --n 4
+```
+
+```powershell
+python -m treasury.founder --t 4 --n 5
+```
+
+With `--n 4` start only M1 to M4. Opening needs exactly t shares: with 2 of 4, `share N` in any two members.
 
 ## 4. Running the Tests
 
@@ -108,7 +218,7 @@ With the virtual environment activated:
 python -m unittest discover -s tests -v
 ```
 
-The completed test run passed 54 tests.
+The completed test run passed 62 tests.
 
 ## 5. Mandatory Attack Demonstrations
 
@@ -208,21 +318,22 @@ python -m treasury.member --name M3 --weak no-proof --cheat
 python -m treasury.member --name M5
 ```
 
-Authenticate the members as required. In one member terminal, type:
+Type `login` in each member. In M1, type:
 
 ```text
 open
 ```
 
-Use the returned opening number in the member terminals:
+Use the returned opening number in M1, M3 and M5:
 
 ```text
 share NUMBER
 ```
 
-M3 sends an incorrect decryption share without a proof. The weak server accepts it because proof verification is disabled.
+M3 sends d_3 * g instead of d_3, without a proof. The weak server accepts it because proof verification is disabled.
 
-**Expected result:** The invalid share is accepted, but the resulting vault decryption fails authentication.
+**Expected result:** The server logs `accepted WITHOUT a proof (--weak no-proof)` for each share, then
+`VAULT FAILED to open with M1, M3, M5`. Nothing in the logs says who cheated.
 
 #### Secure implementation
 
@@ -250,13 +361,13 @@ python -m treasury.member --name M3 --cheat
 python -m treasury.member --name M5
 ```
 
-Authenticate the members as required. Request a new opening:
+Type `login` in each member. In M1, request a new opening:
 
 ```text
 open
 ```
 
-Submit the shares using the returned opening number:
+Use the returned opening number in M1, M3, M2 and M5:
 
 ```text
 share NUMBER
@@ -264,12 +375,104 @@ share NUMBER
 
 **Expected result:**
 
-- M3's invalid decryption proof is rejected.
-- Valid members' shares are accepted.
+- The server logs `decryption share from M3 ...: proof FAILED, rejected`.
+- Valid members' shares are accepted with `proof OK, accepted`.
 - Three valid shares are sufficient to open the vault.
-- The vault opens successfully and returns `Treasury Vault Secret`.
+- The server logs `VAULT OPENED by M1, M2, M5` with the vault text (`Treasury Vault Secret` by default).
+- The check is `verify_decryption_share` in `treasury/opening.py`: g^z = T_1 * h_i^e and c_1^z = T_2 * d_i^e.
 
-## 6. Evidence
+## 5b. Bonus Attack A6: Dishonest Founder
+
+**Objective:** The founder gives M4 a share that does not match the signed commitments. Without the share check,
+M4 does not notice, and every opening that uses M4 fails.
+
+#### Weak implementation
+
+Run the founder with a bad share for M4 (it adds 1 to s_4 after the commitments are made):
+
+```powershell
+python -m treasury.founder --t 3 --n 5 --bad-share 4
+```
+
+Start the server, then M1, M3 and M4 without the share check:
+
+```powershell
+python -m treasury.server
+```
+
+```powershell
+python -m treasury.member --name M1 --weak no-share-check
+```
+
+```powershell
+python -m treasury.member --name M3 --weak no-share-check
+```
+
+```powershell
+python -m treasury.member --name M4 --weak no-share-check
+```
+
+Type `register` (first time) and `login` in each. M4's log shows `share check SKIPPED (--weak no-share-check)`.
+In M1 type `open`, then `share NUMBER` in M1, M3 and M4.
+
+**Expected result:** The server rejects M4's decryption share (its proof cannot match h_4) and the vault does not
+open with M1, M3, M4. Every opening that uses M4 fails, and M4 never complained, so nobody knows the founder cheated.
+
+#### Secure implementation
+
+Stop M4 and start it again without the weakness:
+
+```powershell
+python -m treasury.member --name M4
+```
+
+Type `login`. **Expected result:** M4's log shows `share check: g^s_4=... h_4=...: FAILED`, M4 sends a signed
+complaint, and the server logs `COMPLAINT from M4: share of M4 does not match the founder's commitments`.
+M4 refuses to send decryption shares. The check is `verify_share` in `treasury/sharing.py`
+(g^(s_i) = C_0 * C_1^i * C_2^(i^2)), called from `check_share` in `treasury/member.py`.
+
+After the A6 demonstration, run the normal founder setup again (`python -m treasury.founder --t 3 --n 5`) and
+restart the server and members.
+
+## 6. Making the Wireshark captures
+
+For every capture: open Wireshark on **Adapter for loopback traffic capture** with the display filter
+`tcp.port == 5050 || tcp.port == 6000`, and **start capturing before starting the programs** so the handshake is
+included. Delete `runtime/logs` before each run and keep the logs of all programs from that run in the same
+folder as the capture. Use "Follow TCP Stream" to show a whole conversation.
+
+**1_plain.pcapng** (handshake, then frames without encryption):
+
+```powershell
+python -m treasury.server --weak no-encryption
+```
+
+```powershell
+python -m treasury.member --name M1 --weak no-encryption
+```
+
+In M1: `login`, then `spend 50 pizza`. Point at R and z of the login and at the request, readable in clear.
+
+**2_secure.pcapng** (the same run, secure):
+
+```powershell
+python -m treasury.server
+```
+
+```powershell
+python -m treasury.member --name M1
+```
+
+In M1: `login`, then `spend 50 pizza`. Point at the three handshake messages in clear (our GROUP inside both
+certificates, X and Y), then only ciphertext, with the nonce counter 0, 1, 2, ... in the first 12 bytes of each frame.
+
+**3_A1_mitm.pcapng**: the A1 weak commands above (server, Mallory, M1 on port 6000). Point at the two TCP
+connections (M1 to Mallory on 6000, Mallory to the server on 5050) and at the X that M1 sends, which differs
+from the X the server receives (Mallory's log prints both).
+
+**6_replayed_frame.pcapng**: the commands under "Making capture 6" below.
+
+## 6b. Evidence
 
 All submitted evidence is stored in `submission/`.
 
@@ -350,6 +553,7 @@ treasury-project/
 │   ├── sharing.py
 │   ├── opening.py
 │   ├── voting.py
+│   ├── vault.py
 │   ├── server.py
 │   ├── member.py
 │   ├── founder.py
@@ -371,7 +575,7 @@ treasury-project/
 - Running the server without a `--weak` option selects the secure implementation.
 - The default server listener is `127.0.0.1:5050`.
 - Mallory's A1 proxy listens on port `6000`.
-- The vault uses a 3-of-5 threshold.
+- The vault uses a 3-of-5 threshold by default; `--t` and `--n` on the founder change it.
 
 ## 10. Attack Summary
 
@@ -379,6 +583,5 @@ treasury-project/
 |---|---|---|---|
 | A1 | Unsigned handshake | Verify handshake signatures | Mandatory |
 | A5 | Missing decryption proof | Verify Chaum–Pedersen proofs | Mandatory |
-
-Optional attacks are not claimed as completed in this README.
+| A6 | Members skip the share check; the founder gives M4 a bad share | Each member checks g^(s_i) = h_i after login and complains | Bonus (our choice) |
 
