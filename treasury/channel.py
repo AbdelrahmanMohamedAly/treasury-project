@@ -299,8 +299,12 @@ def server_handshake(
     certificate,
     founder_public_key_pem,
     weak=frozenset(),
+    allowed_names=None,
 ):
-    """Perform the server side of the three-message handshake."""
+    """Perform the server side of the three-message handshake.
+
+    allowed_names: the member names the server expects (M1 .. Mn). A founder-signed
+    certificate for any other name (e.g. "M99" or "server") is refused."""
     weak = frozenset(weak)
     certificate = _cert_dict(certificate)
 
@@ -322,6 +326,11 @@ def server_handshake(
             raise ChannelError("Malformed member handshake request")
 
         member_name = member_cert.get("name")
+
+        if allowed_names is not None and member_name not in allowed_names:
+            raise ChannelError(
+                f"certificate name {member_name!r} is not one of the expected members"
+            )
 
         if not isinstance(member_name, str) or not verify_certificate(
             member_cert, founder_public_key_pem, member_name
