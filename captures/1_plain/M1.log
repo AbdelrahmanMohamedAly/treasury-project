@@ -1,0 +1,8 @@
+M1       23:46:46  key pair created; public key in runtime\data\public\M1.pub.pem for the founder to certify
+M1       23:58:34  secure channel established with server on port 5050 (weak=['no-encryption'])
+M1       23:58:45  register: sent X_M=c9746a59 -> OK
+M1       23:58:49  login: R=3849fb8e e=2d720d15 z=5845c697 -> OK
+M1       23:58:49  request seq 1 get-commitments {} -> OK
+M1       23:58:49  commitments from server: group 13003657-16002801-16008331, founder signature OK
+M1       23:58:49  share check: g^s_1=118d3e13 h_1=118d3e13: OK
+M1       23:59:00  request seq 2 spend {"amount": 50, "reason": "pizza"} -> OK

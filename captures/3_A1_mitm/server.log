@@ -1,0 +1,11 @@
+server   00:10:04  listening on 127.0.0.1:5050 group=13003657-16002801-16008331 weak=['unsigned-handshake']
+server   00:10:22  handshake from M1: certificate OK (group 13003657-16002801-16008331, expires 2027-01-10), signature NOT CHECKED (--weak unsigned-handshake)
+server   00:10:22  secure channel established with M1
+server   00:10:36  login M1: R=d8395bca e=af9f6c5f z=27237fbd g^z = R*X^e: OK
+server   00:10:36  login M1 OK
+server   00:10:36  request M1 seq 5 get-commitments {}: signature OK
+server   00:10:36  commitments sent to M1: t=3 n=5 C_0=h=6f2422bd (signed by the founder)
+server   00:10:36  request M1 seq 5 get-commitments: signature OK, added to ledger (entry 5)
+server   00:10:41  request M1 seq 6 spend {"amount": 50, "reason": "pizza"}: signature OK
+server   00:10:41  request M1 seq 6 spend: signature OK, added to ledger (entry 6)
+server   00:11:49  M1 disconnected

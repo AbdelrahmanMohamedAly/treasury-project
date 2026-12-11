@@ -1,0 +1,4 @@
+server   00:19:55  listening on 127.0.0.1:5050 group=13003657-16002801-16008331 weak=none
+server   00:20:10  handshake from M1: certificate OK (group 13003657-16002801-16008331, expires 2027-01-10), signature OK
+server   00:20:10  secure channel established with M1
+server   00:20:14  connection with M1 CLOSED: Replayed or out-of-order frame
