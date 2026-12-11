@@ -1,7 +1,11 @@
-"""Treasury member program (M1 .. Mn): register, log in both ways, send signed requests.
+"""Treasury member program (M1 .. Mn): login (M1), opening the vault (M2), voting (M3).
 
     python -m treasury.member --name M1 keygen       # once: own P-256 key pair
-    python -m treasury.member --name M1 [--port 6000] [--weak unsigned-handshake]
+    python -m treasury.member --name M1 [--port 6000] [--weak NAME ...] [--cheat]
+        --weak unsigned-handshake / no-encryption   attack A1 / capture 1 (server too)
+        --weak no-proof                             attack A5: send d_i without a proof (server too)
+        --weak no-share-check                       attack A6: skip the share check
+        --cheat                                     attack A5: send d_i * g instead of d_i
 
 The member connects once, does Emad's signed handshake (channel.client_handshake), then reads
 commands typed in its terminal:
@@ -9,6 +13,12 @@ commands typed in its terminal:
     login                    interactive login (R, then e, then z)
     login-ni                 non-interactive login (N, then R and z)
     spend <amount> <reason>  signed request, added to the server's ledger
+    check-share              check g^s_i = h_i against the founder's commitments; complain if not
+    open                     ask to open the vault; prints the opening number
+    share <opening>          send d_i = c1^s_i with its proof for that opening (vault or vote total)
+    vote-request <amount> <reason>   open a vote on spending; prints the vote number
+    vote <vote> yes|no       send an encrypted, signed ballot
+    close-vote <vote>        multiply the ballots now; prints the opening number for the total
     help, quit
 """
 import argparse
@@ -17,7 +27,7 @@ import socket
 from pathlib import Path
 
 from . import certificates, channel
-from . import login
+from . import login, opening, sharing, voting
 from . import requests as signed_requests
 from .config import (DATA_DIR, G, GROUP, HOST, P, PUBLIC_DIR, Q, SERVER_PORT, WEAKNESS_NAMES,
                      SOCKET_TIMEOUT_SECONDS, validate_group)
@@ -31,12 +41,16 @@ def h8(x: int) -> str:
 class MemberClient:
     """Everything a member does over an established connection (real or test stand-in)."""
 
-    def __init__(self, conn, name: str, private_key, data_dir: Path, log):
+    def __init__(self, conn, name: str, private_key, data_dir: Path, log,
+                 weak=frozenset(), cheat: bool = False, public_dir: Path = PUBLIC_DIR):
         self.conn = conn
         self.name = name
         self.private_key = private_key
         self.data_dir = Path(data_dir)
         self.log = log
+        self.weak = frozenset(weak)
+        self.cheat = cheat
+        self.public_dir = Path(public_dir)
 
     # ---------------------------------------------------------------- private files
     def _login_file(self) -> Path:
@@ -109,6 +123,78 @@ class MemberClient:
         return reply
 
 
+    # ---------------------------------------------------------------- Milestone 2
+    def commitments(self) -> tuple[int, int, list[int]]:
+        """(t, n, C) from the founder's public commitments.json, after checking GROUP and the founder's signature."""
+        founder_pem = (self.public_dir / "founder.pub").read_text(encoding="utf-8")
+        doc = json.loads((self.public_dir / "commitments.json").read_text(encoding="utf-8"))
+        unsigned = {k: v for k, v in doc.items() if k != "sig"}
+        if doc.get("group") != GROUP or not certificates.verify_signature(founder_pem, unsigned, doc.get("sig", "")):
+            raise ValueError("commitments.json is not signed by the founder for our GROUP")
+        return doc["t"], doc["n"], [int(c, 16) for c in doc["C"]]
+
+    def my_share(self) -> tuple[int, int]:
+        """(i, s_i) from this member's own share.json, handed over by the founder."""
+        share = json.loads((self.data_dir / "share.json").read_text(encoding="utf-8"))
+        return share["i"], int(share["s"], 16)
+
+    def check_share(self) -> bool:
+        """g^s_i = h_i? If not, send a signed complaint and refuse to take part."""
+        _, _, C = self.commitments()
+        i, s_i = self.my_share()
+        h_i = sharing.verification_key(C, i)
+        if "no-share-check" in self.weak:
+            self.log.info("share check SKIPPED (--weak no-share-check)")
+            return True
+        ok = sharing.verify_share(s_i, i, C, weak=self.weak)
+        self.log.info("share check: g^s_%d=%s h_%d=%s: %s", i, h8(pow(G, s_i, P)), i, h8(h_i), "OK" if ok else "FAILED")
+        if not ok:
+            self.request("complaint", {"reason": f"share of {self.name} does not match the founder's commitments"})
+            self.log.info("refusing to take part in openings until the founder fixes my share")
+        return ok
+
+    def open_vault(self) -> int | None:
+        return self.request("open-vault", {}).get("opening")
+
+    def send_share(self, number: int) -> bool:
+        """Send d_i = c1^s_i (with its proof) for an opening: the vault, or a vote total."""
+        if not self.check_share():
+            return False
+        target = self.request("get-opening", {"opening": number})
+        if not target.get("ok"):
+            return False
+        _, _, C = self.commitments()
+        i, s_i = self.my_share()
+        c1 = int(target["c1"], 16)
+        share = opening.make_decryption_share(s_i, i, c1, sharing.verification_key(C, i), self.weak, self.cheat)
+        proof = share["proof"]
+        if self.cheat:
+            self.log.info("CHEATING: sending d_%d * g instead of d_%d", i, i)
+        body = {"opening": number, "i": i, "d": format(share["d"], "x"),
+                "proof": None if proof is None else {k: format(v, "x") for k, v in proof.items()}}
+        return bool(self.request("decryption-share", body).get("ok"))
+
+    # ---------------------------------------------------------------- Milestone 3
+    def request_vote(self, amount: int, reason: str) -> int | None:
+        return self.request("vote-request", {"amount": amount, "reason": reason}).get("vote")
+
+    def vote(self, number: int, yes: bool) -> bool:
+        """Encrypt v (1 yes, 0 no) under the vault key h = C_0 and send the signed ballot.
+        The choice itself is never sent and never logged."""
+        _, _, C = self.commitments()
+        ballot = voting.make_ballot(self.private_key, self.name, number, 1 if yes else 0, C[0], self.weak)
+        reply = self._call({"type": "ballot", "vote": number, "c1": format(ballot["c1"], "x"),
+                            "c2": format(ballot["c2"], "x"), "sig": ballot["sig"]})
+        self.log.info("ballot for vote %d sent: c1=%s c2=%s -> %s", number, h8(ballot["c1"]), h8(ballot["c2"]),
+                      "accepted" if reply.get("ok") else reply.get("error"))
+        if reply.get("opening"):
+            self.log.info("all members voted: the total is opening %d", reply["opening"])
+        return bool(reply.get("ok"))
+
+    def close_vote(self, number: int) -> int | None:
+        return self.request("close-vote", {"vote": number}).get("opening")
+
+
 # -------------------------------------------------------------------- terminal commands
 def run_command(client: MemberClient, line: str) -> bool:
     """Run one typed command. Returns False when the member should quit."""
@@ -126,6 +212,21 @@ def run_command(client: MemberClient, line: str) -> bool:
         client.login_noninteractive()
     elif cmd == "spend" and args and args[0].isdigit():
         client.request("spend", {"amount": int(args[0]), "reason": " ".join(args[1:])})
+    elif cmd == "check-share":
+        client.check_share()
+    elif cmd == "open":
+        number = client.open_vault()
+        print(f"opening {number}: members now type  share {number}")
+    elif cmd == "share" and len(args) == 1 and args[0].isdigit():
+        client.send_share(int(args[0]))
+    elif cmd == "vote-request" and args and args[0].isdigit():
+        number = client.request_vote(int(args[0]), " ".join(args[1:]))
+        print(f"vote {number}: members now type  vote {number} yes|no")
+    elif cmd == "vote" and len(args) == 2 and args[0].isdigit() and args[1].lower() in ("yes", "no"):
+        client.vote(int(args[0]), args[1].lower() == "yes")
+    elif cmd == "close-vote" and len(args) == 1 and args[0].isdigit():
+        number = client.close_vote(int(args[0]))
+        print(f"opening {number}: 3 members now type  share {number}")
     else:
         print(__doc__.split("commands typed in its terminal:")[1])
     return True
@@ -141,7 +242,7 @@ def keygen(name: str, log) -> None:
     log.info("key pair created; public key in %s for the founder to certify", PUBLIC_DIR / f"{name}.pub.pem")
 
 
-def run(name: str, host: str, port: int, weak: frozenset, log) -> None:
+def run(name: str, host: str, port: int, weak: frozenset, cheat: bool, log) -> None:
     key = certificates.load_private_key(DATA_DIR / name / "key.pem")
     cert = json.loads((PUBLIC_DIR / f"{name}.cert.json").read_text(encoding="utf-8"))
     founder_pem = (PUBLIC_DIR / "founder.pub").read_text(encoding="utf-8")
@@ -154,7 +255,7 @@ def run(name: str, host: str, port: int, weak: frozenset, log) -> None:
         sock.close()
         return
     log.info("secure channel established with %s on port %d (weak=%s)", conn.peer_name, port, sorted(weak) or "none")
-    client = MemberClient(conn, name, key, DATA_DIR / name, log)
+    client = MemberClient(conn, name, key, DATA_DIR / name, log, weak=weak, cheat=cheat)
     try:
         while True:
             try:
@@ -177,13 +278,14 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=SERVER_PORT, help="5050 = server, 6000 = through Mallory")
     parser.add_argument("--weak", action="append", default=[], choices=sorted(WEAKNESS_NAMES),
                         help="switch on a deliberate weakness (repeatable)")
+    parser.add_argument("--cheat", action="store_true", help="attack A5: send d_i * g instead of d_i")
     args = parser.parse_args()
     validate_group()
     log = get_logger(args.name)
     if args.command == "keygen":
         keygen(args.name, log)
     else:
-        run(args.name, args.host, args.port, frozenset(args.weak), log)
+        run(args.name, args.host, args.port, frozenset(args.weak), args.cheat, log)
 
 
 if __name__ == "__main__":

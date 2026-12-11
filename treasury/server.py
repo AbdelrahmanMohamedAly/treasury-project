@@ -1,12 +1,13 @@
-"""Treasury server: registration, both logins, signed requests and the ledger (Milestone 1).
+"""Treasury server: login and signed requests (M1), opening the vault (M2), the vote (M3).
 
     python -m treasury.server keygen                 # once: own P-256 key pair
     python -m treasury.server [--port 5050] [--weak unsigned-handshake] [--weak no-encryption]
 
 Every connection starts with Emad's signed handshake (channel.server_handshake). After it,
 messages are JSON objects with a "type" field (formats in docs/TEAM_PLAN.md):
-    register, login (interactive), login-ni (non-interactive), request (signed).
-Other milestones add request ops to REQUEST_OPS and message types to HANDLERS.
+    register, login (interactive), login-ni (non-interactive), request (signed), ballot.
+Signed-request ops: spend (M1); open-vault, get-opening, decryption-share, complaint (M2);
+vote-request, close-vote (M3). Other weak modes used here: --weak no-proof (attack A5).
 """
 import argparse
 import json
@@ -15,13 +16,14 @@ import threading
 from pathlib import Path
 
 from . import certificates, channel
-from . import login
+from . import login, opening, sharing, vault, voting
 from . import requests as signed_requests
 from .config import (DATA_DIR, G, GROUP, HOST, P, PUBLIC_DIR, Q, SERVER_PORT, WEAKNESS_NAMES,
                      group_element_ok, validate_group)
 from .logging_utils import get_logger
 
 NAME = "server"
+VOTE_PASS_THRESHOLD = 3  # Milestone 3: the spending request passes if T is at least 3
 
 # Message types handled outside the login flow: type -> function(server, session, msg) -> reply.
 HANDLERS = {}
@@ -33,6 +35,10 @@ REQUEST_OPS = {"spend": lambda server, session, request: {}}
 def h8(x: int) -> str:
     """First 8 hex digits, for log lines."""
     return format(x, "x")[:8]
+
+
+class Rejected(Exception):
+    """A request op refuses the request: logged, replied with ok=false, not added to the ledger."""
 
 
 def result(ok: bool, error: str | None = None, **extra) -> dict:
@@ -82,10 +88,13 @@ class Session:
 
 
 class TreasuryServer:
-    def __init__(self, state: ServerState, log, weak=frozenset()):
+    def __init__(self, state: ServerState, log, weak=frozenset(), public_dir: Path = PUBLIC_DIR):
         self.state = state
         self.log = log
         self.weak = frozenset(weak)
+        self.public_dir = Path(public_dir)
+        self.openings: dict[int, dict] = {}  # number -> {"kind", "c1", "c2", "vote", "shares", "done"}
+        self.votes: dict[int, dict] = {}     # number -> {"request", "by", "ballots", "status", "opening"}
 
     # ---------------------------------------------------------------- connection loop
     def serve(self, conn) -> None:
@@ -122,6 +131,12 @@ class TreasuryServer:
             if kind in HANDLERS:
                 return HANDLERS[kind](self, session, msg)
             return result(False, f"unknown message type {kind!r}")
+        except Rejected as exc:
+            self.log.info("%r from %s refused: %s", kind, session.name, exc)
+            return result(False, str(exc))
+        except FileNotFoundError as exc:
+            self.log.info("%r from %s refused: founder setup files missing (%s)", kind, session.name, exc.filename)
+            return result(False, "run the founder setup first")
         except (KeyError, TypeError, ValueError) as exc:
             self.log.info("malformed %r message from %s: %s", kind, session.name, exc)
             return result(False, f"malformed message: {exc}")
@@ -202,13 +217,208 @@ class TreasuryServer:
             if op not in REQUEST_OPS:
                 self.log.info("request %s seq %s %s: signature OK but unknown op, rejected", session.name, seq, op)
                 return result(False, f"unknown op {op!r}")
-            self.state.members[session.name]["last_seq"] = seq
+            self.state.members[session.name]["last_seq"] = seq  # a valid signature uses up its seq
+            self.log.info("request %s seq %d %s %s: signature OK", session.name, seq, op, json.dumps(msg["body"]))
+            try:
+                extra = REQUEST_OPS[op](self, session, msg) or {}
+            except Rejected as exc:
+                self.state.save()
+                self.log.info("request %s seq %d %s: refused: %s", session.name, seq, op, exc)
+                return result(False, str(exc))
             self.state.ledger.append({"name": session.name, "seq": seq, "op": op, "body": msg["body"]})
             self.state.save()
-            self.log.info("request %s seq %d %s %s: signature OK, added to ledger (entry %d)",
-                          session.name, seq, op, json.dumps(msg["body"]), len(self.state.ledger))
-            extra = REQUEST_OPS[op](self, session, msg)
-        return result(True, **(extra or {}))
+            self.log.info("request %s seq %d %s: signature OK, added to ledger (entry %d)",
+                          session.name, seq, op, len(self.state.ledger))
+        return result(True, **extra)
+
+    # ---------------------------------------------------------------- M2/M3 shared helpers
+    def public_setup(self) -> dict:
+        """t, n, commitments C and the vault from the founder's public files.
+        Both files must carry GROUP and the founder's signature."""
+        founder_pem = (self.public_dir / "founder.pub").read_text(encoding="utf-8")
+        docs = {}
+        for name in ("commitments", "vault"):
+            doc = json.loads((self.public_dir / f"{name}.json").read_text(encoding="utf-8"))
+            unsigned = {k: v for k, v in doc.items() if k != "sig"}
+            if doc.get("group") != GROUP or not certificates.verify_signature(founder_pem, unsigned, doc.get("sig", "")):
+                raise Rejected(f"{name}.json is not signed by the founder for GROUP {GROUP}")
+            docs[name] = doc
+        com = docs["commitments"]
+        return {"t": com["t"], "n": com["n"], "C": [int(c, 16) for c in com["C"]], "vault": docs["vault"]}
+
+    def new_opening(self, kind: str, c1: int, c2: int, vote: int | None = None) -> int:
+        number = len(self.openings) + 1
+        self.openings[number] = {"kind": kind, "c1": c1, "c2": c2, "vote": vote, "shares": {}, "done": False}
+        return number
+
+    def finish_opening(self, number: int, op: dict, setup: dict) -> None:
+        """Called once t decryption shares are accepted: combine them, then open the vault or count the vote."""
+        ids = list(op["shares"])[: setup["t"]]
+        names = ", ".join(f"M{i}" for i in ids)
+        lambdas = " ".join(f"lambda_{i}={h8(sharing.lagrange_coefficient(i, ids, Q))}" for i in ids)
+        m = opening.combine_decryption_shares(op["c2"], {i: op["shares"][i] for i in ids})
+        op["done"] = True
+        self.log.info("opening %d: combining %s: %s D=prod d_i^lambda_i, m=c2*D^-1=%s", number, names, lambdas, h8(m))
+        if op["kind"] == "vault":
+            try:
+                data = vault.open_vault(setup["vault"], m)
+            except Exception:
+                op["result"] = "failed"
+                self.log.info("VAULT FAILED to open with %s: AES-GCM rejected the key from m", names)
+                return
+            out = self.state.path.parent / f"opened_vault_{number}.txt"
+            out.write_bytes(data)
+            op["result"] = "opened"
+            self.log.info("VAULT OPENED by %s: %r (saved to %s)", names, data[:60].decode("utf-8", "replace"), out)
+        else:
+            vote = self.votes[op["vote"]]
+            T = voting.find_total(m, setup["n"])
+            if T is None:
+                vote["result"] = "invalid"
+                self.log.info("VOTE %d: no T in 0..%d with g^T = m, the total is invalid", op["vote"], setup["n"])
+                return
+            passed = T >= VOTE_PASS_THRESHOLD
+            vote["result"] = {"yes": T, "ballots": len(vote["ballots"]), "passed": passed}
+            self.log.info("VOTE %d (%s): g^T = m for T=%d -> %d yes of %d ballots -> %s", op["vote"],
+                          json.dumps(vote["request"]), T, T, len(vote["ballots"]), "PASSED" if passed else "REJECTED")
+
+    def close_vote(self, number: int, setup: dict) -> int:
+        """Multiply all ballots into (C1, C2) and start a decryption of the total."""
+        vote = self.votes[number]
+        if vote["status"] == "closed":
+            return vote["opening"]
+        C1, C2 = voting.aggregate_ballots(list(vote["ballots"].values()))
+        vote["status"] = "closed"
+        vote["opening"] = self.new_opening("vote", C1, C2, vote=number)
+        self.log.info("vote %d closed with %d ballots: C1=prod c1=%s C2=prod c2=%s -> opening %d needs %d decryption shares",
+                      number, len(vote["ballots"]), h8(C1), h8(C2), vote["opening"], setup["t"])
+        return vote["opening"]
+
+
+# -------------------------------------------------------------------- Milestone 2: opening the vault
+def _member_index(name: str) -> int:
+    if not (name.startswith("M") and name[1:].isdigit()):
+        raise Rejected(f"{name} is not a member")
+    return int(name[1:])
+
+
+def op_open_vault(server: TreasuryServer, session: Session, request: dict) -> dict:
+    setup = server.public_setup()
+    v = setup["vault"]
+    number = server.new_opening("vault", int(v["c1"], 16), int(v["c2"], 16))
+    server.log.info("opening %d: %s asks to open the vault, c1=%s; %d members must send decryption shares",
+                    number, session.name, h8(int(v["c1"], 16)), setup["t"])
+    return {"opening": number}
+
+
+def op_get_opening(server: TreasuryServer, session: Session, request: dict) -> dict:
+    number = int(request["body"]["opening"])
+    op = server.openings.get(number)
+    if op is None:
+        raise Rejected(f"no opening {number}")
+    return {"opening": number, "kind": op["kind"], "c1": format(op["c1"], "x"), "done": op["done"]}
+
+
+def op_decryption_share(server: TreasuryServer, session: Session, request: dict) -> dict:
+    body = request["body"]
+    number = int(body["opening"])
+    op = server.openings.get(number)
+    if op is None:
+        raise Rejected(f"no opening {number}")
+    if op["done"]:
+        raise Rejected(f"opening {number} is already finished")
+    i = _member_index(session.name)
+    if int(body["i"]) != i:
+        raise Rejected(f"{session.name} sent a share for index {body['i']}")
+    if i in op["shares"]:
+        raise Rejected(f"{session.name} already sent a share for opening {number}")
+    setup = server.public_setup()
+    if not 1 <= i <= setup["n"]:
+        raise Rejected(f"{session.name} is not one of the n={setup['n']} members")
+    d = int(body["d"], 16)
+    raw = body.get("proof")
+    proof = None if raw is None else {k: int(raw[k], 16) for k in ("T1", "T2", "z")}
+    h_i = sharing.verification_key(setup["C"], i)
+    if not opening.verify_decryption_share(i, op["c1"], h_i, d, proof, server.weak):
+        server.log.info("decryption share from %s for opening %d: d=%s h_i=%s proof FAILED, rejected",
+                        session.name, number, h8(d), h8(h_i))
+        raise Rejected("decryption share proof FAILED")
+    if "no-proof" in server.weak:
+        server.log.info("decryption share from %s for opening %d: d=%s accepted WITHOUT a proof (--weak no-proof)",
+                        session.name, number, h8(d))
+    else:
+        server.log.info("decryption share from %s for opening %d: d=%s T1=%s T2=%s z=%s "
+                        "g^z = T1*h_i^e and c1^z = T2*d^e: proof OK, accepted",
+                        session.name, number, h8(d), h8(proof["T1"]), h8(proof["T2"]), h8(proof["z"]))
+    op["shares"][i] = d
+    if len(op["shares"]) >= setup["t"]:
+        server.finish_opening(number, op, setup)
+    return {"opening": number, "accepted": len(op["shares"]), "needed": setup["t"], "result": op.get("result")}
+
+
+def op_complaint(server: TreasuryServer, session: Session, request: dict) -> dict:
+    server.log.info("COMPLAINT from %s: %s", session.name, request["body"].get("reason", ""))
+    return {}
+
+
+# -------------------------------------------------------------------- Milestone 3: the vote
+def op_vote_request(server: TreasuryServer, session: Session, request: dict) -> dict:
+    body = request["body"]
+    number = len(server.votes) + 1
+    server.votes[number] = {"request": {"amount": body["amount"], "reason": body.get("reason", "")},
+                            "by": session.name, "ballots": {}, "status": "open", "opening": None}
+    server.log.info("vote %d opened by %s on spending request %s", number, session.name, json.dumps(body))
+    return {"vote": number}
+
+
+def op_close_vote(server: TreasuryServer, session: Session, request: dict) -> dict:
+    number = int(request["body"]["vote"])
+    if number not in server.votes:
+        raise Rejected(f"no vote {number}")
+    if not server.votes[number]["ballots"]:
+        raise Rejected(f"vote {number} has no ballots")
+    return {"opening": server.close_vote(number, server.public_setup())}
+
+
+def handle_ballot(server: TreasuryServer, session: Session, msg: dict) -> dict:
+    """{"type": "ballot", "vote", "c1", "c2", "sig"}: its own ballot signature, not a signed request.
+    The server never learns or logs the vote itself."""
+    with server.state.lock:
+        number = int(msg["vote"])
+        vote = server.votes.get(number)
+        if vote is None or vote["status"] != "open":
+            server.log.info("ballot from %s for vote %s: vote not open, rejected", session.name, number)
+            return result(False, f"vote {number} is not open")
+        if session.name in vote["ballots"]:
+            server.log.info("ballot from %s for vote %d: already voted, rejected", session.name, number)
+            return result(False, "one ballot per member")
+        c1, c2 = int(msg["c1"], 16), int(msg["c2"], 16)
+        ok = voting.verify_ballot(session.public_key_pem, session.name, number, c1, c2, msg.get("sig"), server.weak)
+        if not ok:
+            server.log.info("ballot from %s for vote %d: c1=%s c2=%s signature FAILED, rejected",
+                            session.name, number, h8(c1), h8(c2))
+            return result(False, "ballot signature FAILED")
+        vote["ballots"][session.name] = (c1, c2)
+        setup = server.public_setup()
+        server.log.info("ballot from %s for vote %d: c1=%s c2=%s signature %s, accepted (%d of %d)",
+                        session.name, number, h8(c1), h8(c2),
+                        "NOT CHECKED (--weak unsigned-ballots)" if "unsigned-ballots" in server.weak else "OK",
+                        len(vote["ballots"]), setup["n"])
+        extra = {}
+        if len(vote["ballots"]) >= setup["n"]:
+            extra["opening"] = server.close_vote(number, setup)
+        return result(True, **extra)
+
+
+REQUEST_OPS.update({
+    "open-vault": op_open_vault,
+    "get-opening": op_get_opening,
+    "decryption-share": op_decryption_share,
+    "complaint": op_complaint,
+    "vote-request": op_vote_request,
+    "close-vote": op_close_vote,
+})
+HANDLERS["ballot"] = handle_ballot
 
 
 # -------------------------------------------------------------------- program entry point
