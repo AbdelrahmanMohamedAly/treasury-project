@@ -15,7 +15,8 @@ def make_decryption_share(
     weak: frozenset[str] = frozenset(),
     cheat: bool = False,
 ) -> dict:
-    """Compute d_i = c1^{s_i} mod p and a Chaum-Pedersen DLEQ proof.
+    """Compute d_i = c1^{s_i} mod p and a Chaum-Pedersen DLEQ proof:
+    w random, T1 = g^w, T2 = c1^w, e = H("dec", i, c1, h_i, d_i, T1, T2), z = w + e*s_i mod q.
     If cheat is True, multiply d_i by G.
     If 'no-proof' is in weak, return proof=None.
     """
@@ -33,7 +34,7 @@ def make_decryption_share(
     w = secrets.randbelow(Q - 1) + 1
     t1 = pow(G, w, P)
     t2 = pow(c1, w, P)
-    c = H("dleq", member_index, G, h_i, c1, d_i, t1, t2, q=Q)
+    c = H("dec", member_index, c1, h_i, d_i, t1, t2, q=Q)
     z = (w + c * s_i) % Q
 
     return {"i": member_index, "d": d_i, "proof": {"T1": t1, "T2": t2, "z": z}}
@@ -61,7 +62,7 @@ def verify_decryption_share(
     if not (group_element_ok(t1) and group_element_ok(t2)):
         return False
 
-    c = H("dleq", member_index, G, h_i, c1, d, t1, t2, q=Q)
+    c = H("dec", member_index, c1, h_i, d, t1, t2, q=Q)
     ok1 = pow(G, z, P) == (t1 * pow(h_i, c, P)) % P
     ok2 = pow(c1, z, P) == (t2 * pow(d, c, P)) % P
     return ok1 and ok2

@@ -38,7 +38,8 @@ def make_ballot(
     weak: frozenset[str] = frozenset(),
     group: str = GROUP,
 ) -> dict:
-    """Encrypt vote and sign ballot_transcript unless 'unsigned-ballots' is in weak."""
+    """Encrypt vote and sign ballot_transcript unless 'unsigned-ballots' is in weak.
+    The returned "vote" is the vote NUMBER; the 0/1 choice itself is never sent."""
     c1, c2 = encrypt_vote(vote, h, P, Q, G)
     if "unsigned-ballots" in weak:
         sig = None
@@ -46,7 +47,7 @@ def make_ballot(
         from treasury.certificates import sign
 
         sig = sign(private_key, ballot_transcript(group, name, vote_number, c1, c2))
-    return {"vote": vote, "c1": c1, "c2": c2, "sig": sig}
+    return {"vote": vote_number, "c1": c1, "c2": c2, "sig": sig}
 
 
 def verify_ballot(
