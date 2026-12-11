@@ -1,11 +1,20 @@
+"""Founder setup: founder key, certificates, Shamir shares, signed commitments and the vault.
+
+    python -m treasury.founder [--t 3] [--n 5] [--vault-text "..."] [--bad-share 4]
+
+Run keygen for the server and every member first: each program makes its own key pair,
+and the founder only certifies the public keys (private keys never leave their owner).
+"""
 import argparse
 import json
+import secrets
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from treasury.certificates import create_certificate, public_key_pem, save_private_key, sign
 from treasury.channel import generate_p256_keypair
-from treasury.config import DATA_DIR, DEFAULT_N, DEFAULT_T, G, P, PUBLIC_DIR, Q, validate_group
+from treasury.config import DATA_DIR, DEFAULT_N, DEFAULT_T, G, GROUP, P, PUBLIC_DIR, Q, validate_group
 from treasury.logging_utils import get_logger
 from treasury.sharing import make_commitments, make_shares
 from treasury.vault import make_vault
@@ -21,12 +30,16 @@ def main() -> None:
     parser.add_argument("--t", type=int, default=DEFAULT_T)
     parser.add_argument("--n", type=int, default=DEFAULT_N)
     parser.add_argument("--vault-text", default="Treasury Vault Secret")
+    parser.add_argument("--bad-share", type=int, metavar="I",
+                        help="attack A6: give member I a share that does not match the commitments")
     args = parser.parse_args()
 
     validate_group()
     log = get_logger("founder")
     if not (1 <= args.t <= args.n):
         parser.error("require 1 <= t <= n")
+    if args.bad_share is not None and not (1 <= args.bad_share <= args.n):
+        parser.error("--bad-share must be a member index between 1 and n")
 
     log.info("setup requested for threshold t=%d, n=%d", args.t, args.n)
 
@@ -40,19 +53,15 @@ def main() -> None:
     pub_dir.mkdir(parents=True, exist_ok=True)
     (pub_dir / "founder.pub").write_text(founder_pub_pem, encoding="utf-8")
 
-    expires = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    expires = (datetime.now(timezone.utc) + timedelta(days=30)).date().isoformat()  # e.g. "2027-01-10"
     principals = ["server"] + [f"M{i}" for i in range(1, args.n + 1)]
+    missing = [name for name in principals if not (pub_dir / f"{name}.pub.pem").exists()]
+    if missing:
+        log.info("missing public keys for %s: run keygen for each of them first", ", ".join(missing))
+        sys.exit(1)
 
     for name in principals:
-        pub_path = pub_dir / f"{name}.pub.pem"
-        if pub_path.exists():
-            pk_pem = pub_path.read_text(encoding="utf-8")
-        else:
-            p_sk = generate_p256_keypair()
-            save_private_key(p_sk, base / name / "key.pem")
-            pk_pem = public_key_pem(p_sk.public_key())
-            pub_path.write_text(pk_pem, encoding="utf-8")
-
+        pk_pem = (pub_dir / f"{name}.pub.pem").read_text(encoding="utf-8")
         cert = create_certificate(founder_sk, name, pk_pem, expires)
         cert_obj = cert.to_dict() if hasattr(cert, "to_dict") else dict(cert)
         _write_json(pub_dir / f"{name}.cert.json", cert_obj)
@@ -85,15 +94,19 @@ def main() -> None:
     )
 
     # Shamir secret sharing, commitments, shares, and encrypted vault
-    s = int.from_bytes(founder_pub_pem.encode("utf-8"), "big") % Q
+    s = secrets.randbelow(Q - 1) + 1  # random secret; nobody, not even the founder, keeps it
     coeffs, shares = make_shares(s, args.t, args.n, Q)
     commitments = make_commitments(coeffs, P, G)
     h = commitments[0]
 
+    if args.bad_share is not None:  # attack A6: a dishonest founder
+        shares[args.bad_share - 1] = (shares[args.bad_share - 1] + 1) % Q
+        log.info("(A6) gave M%d a share that does not match the commitments", args.bad_share)
     for idx in range(1, args.n + 1):
         _write_json(base / f"M{idx}" / "share.json", {"i": idx, "s": format(shares[idx - 1], "x")})
 
     commitments_doc = {
+        "group": GROUP,
         "t": args.t,
         "n": args.n,
         "C": [format(c, "x") for c in commitments],
@@ -103,6 +116,7 @@ def main() -> None:
 
     raw_vault = make_vault(h, args.vault_text.encode("utf-8"))
     vault_doc = {
+        "group": GROUP,
         "c1": format(raw_vault["c1"], "x"),
         "c2": format(raw_vault["c2"], "x"),
         "nonce": raw_vault["nonce"].hex(),
