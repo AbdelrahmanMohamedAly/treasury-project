@@ -1,0 +1,52 @@
+mallory  18:17:13  Mallory listening on 127.0.0.1:6000
+mallory  18:17:13  Forwarding to server 127.0.0.1:5050
+mallory  18:18:34  Member connected from 127.0.0.1:64452
+mallory  18:18:34  Intercepted member certificate and X.
+mallory  18:18:34  A1 SUCCESS: two independent handshakes established.
+mallory  18:18:34  Mallory can read and forward application messages.
+mallory  18:18:58  INTERCEPTED MEMBER -> SERVER: {"X": "3f94591534d0f8075e6ba00db1650eb55a0c42c5cb6df4b16fb71e33fe011d48c16c8227c318b46f2b47acf1fe4fe8aba92c11c1aaf05cb75bc576645d86935611fc359f6d68beb12459aadc552a7f7750e223e9fb0089dd4e91876d53674531682ce48341ec4e67b3b8eeeaa55c47a41160a1c1c46cf3d9b3536bfe4d7b9c49baa2b9e5cd7daf76dfe20972202e43814778a81f72ef32c92efbd7c3085a5ccb40bf1142f54bf122861ce6ba2baeda308e913ce3c505a55fd9dd921e2c5b294ff92318f3177a0d9bb21d2ccd4b6d9b989a92b60c551863add25b4e48466445b0453706e653e665ab185070dd42e8e3fc7b839a206afc392068ab218eeb9e1b42", "type": "register"}
+mallory  18:18:58  INTERCEPTED SERVER -> MEMBER: {"error": "already registered", "ok": false, "type": "result"}
+mallory  18:19:04  INTERCEPTED MEMBER -> SERVER: {"R": "d043e85a9daff02a5cbde389b96835ab55fc047888e8380101a34b9e771a12a0e210c4194556ba35f6013c5dc43f6387d4af9c44a96ee240aa2cd8e56f3925df3fd1c7680c530dbca6ebc40b5e096daf34383339d881df8748032388a25b46f0d99a6c4dc4ff9338c0ace6bbadca9363adb2391f288a83c802a6887dc3a25381dd29ea2240b1cd448067d19b91ab415442e60953e69d1cab32eab247633fc1eb9ced583e735a12a4d8a06ba43fce827f0ff740e02f14c233297ac6ed2983229e3e885df353f232af5476947dbd6ede184a3466580d00643e72828af740db3dfa1569d833d65cd0c68ff03bf54c418979932242831e92da73dcb7a620a46903a7", "type": "login"}
+mallory  18:19:04  INTERCEPTED SERVER -> MEMBER: {"e": "7493513cabe069344c45407e9eddbffd", "type": "challenge"}
+mallory  18:19:04  INTERCEPTED MEMBER -> SERVER: {"type": "response", "z": "589aa8ff1749efb5fe39c02c966365c04e12aa995e2e167928af855567d559991acab5ab74a531c579f44ddd4b53345e0c15a6171ccc1622eb65ca7caf8af47573c57b499aa3294c7af8bd40490994904767d37d15c43cd1f5c82fac503c4b05e01e18519381ab8e622d82e793ca77c8729995f3a3c84a9227131714641abe055049cc65767a29e54c3bc524844a986c39d0f8230aa6296b84464bb03d18816d637ba7879eaf0a2005f93d5129ceeaa15a591c841c91f1022135a7fda5bddd02c7b4fdcfab3b43bb62d9b762c9cea1d03e7ad4c9ac9f0ce8e3a08dc2e41a9ae7e424129ac690ead942981aa4e90fde3cb261d9ad5ebd4bb0004160238555ca59"}
+mallory  18:19:04  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  18:25:10  Mallory listening on 127.0.0.1:6000
+mallory  18:25:10  Forwarding to server 127.0.0.1:5050
+mallory  18:25:42  Member connected from 127.0.0.1:51001
+mallory  18:25:42  Intercepted member certificate and X.
+mallory  18:25:42  A1 connection failed or was blocked: Member rejected Mallory's fake server handshake
+mallory  19:31:02  Mallory listening on 127.0.0.1:6000
+mallory  19:31:02  Forwarding to server 127.0.0.1:5050
+mallory  19:32:06  Member connected from 127.0.0.1:54634
+mallory  19:32:06  Intercepted member certificate and X.
+mallory  19:32:06  A1 SUCCESS: two independent handshakes established.
+mallory  19:32:06  Mallory can read and forward application messages.
+mallory  19:34:19  SERVER -> MEMBER forwarding stopped: Failed to receive secure message
+mallory  19:35:18  Mallory listening on 127.0.0.1:6000
+mallory  19:35:18  Forwarding to server 127.0.0.1:5050
+mallory  19:35:43  Member connected from 127.0.0.1:58617
+mallory  19:35:43  Intercepted member certificate and X.
+mallory  19:35:43  A1 connection failed or was blocked: Member rejected Mallory's fake server handshake
+mallory  20:36:54  Mallory listening on 127.0.0.1:6000
+mallory  20:36:54  Forwarding to server 127.0.0.1:5050
+mallory  20:37:20  Member connected from 127.0.0.1:64058
+mallory  20:37:20  Intercepted member certificate and X.
+mallory  20:37:20  A1 SUCCESS: two independent handshakes established.
+mallory  20:37:20  Mallory can read and forward application messages.
+mallory  20:37:26  INTERCEPTED MEMBER -> SERVER: {"R": "abf14088811c5725dfd04e22f915a08b192dfebd3534317b94074882eeea33f54582d8a6ffab6c76858c551c7e34a3b937b9e95e3f4a9e6f2d808cc31a07a2acf8315f335fc8f695407c0d6b34282acd3a7172c8e5fc45e1e601cabc2c3c931aa489c94cc9fc8b92491bf5561697f310c5b2933b0d4ace3e6651a78277b380df7657c1c841ce6264d21aa31d1961e2b671e64425cc004efdac0e2bcac149a0b718a67b0c558c397fb9edb64c11e4d9ed8cd96cf4754feae61077979f518efec6ea97c7091399c915e6fbe7fd714eb21b077b13304ea95a6cbbb7e72391469458ca621fa36477a88d534236106ce1d9919dd35dd4c57cdf59b655a66d65b8798d", "type": "login"}
+mallory  20:37:26  INTERCEPTED SERVER -> MEMBER: {"e": "dfe052f85564c2139fd0e9f5c18c9c39", "type": "challenge"}
+mallory  20:37:26  INTERCEPTED MEMBER -> SERVER: {"type": "response", "z": "7f6b186b1ef84c46655a0a34a72624bb3d4e3f033bb951eda8a44b03da0b088df6fecbc57a91251263e7209d0c66bb04577d72188f32fa71ec035c2d28dd5f75b1489eec0103e155df1c4dd7c8401058529def81b16fd89a8635fa84459e35db4d65f6f384b2fc29f366bc185be4b79aa4e65815ceb896658bbf3441a1123f36f2ef6d98963cdf001b89abb7271d9f1b55fe86f44d3081e45c8a71c978da262334b022ea65f566ca2ecad8a2504d988fe1fc4189038d38c76e689aaa097d4e8c8abff76fe1ae9d073d5a700c705a7fe011c864bb09d714c0b70ba4d11f1d91f0d349fb95ceb56a8b21aec311a842699f06c6875bccba0d9eb67223d96b87cf7b"}
+mallory  20:37:26  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  20:37:31  INTERCEPTED MEMBER -> SERVER: {"body": {"amount": 1, "reason": "mitm_capture_test"}, "op": "spend", "seq": 22, "sig": "3045022100cbf83d904c3f6deb03fe554a225b32170c8615bd6326f3aa96fc76bccdaafc0902204058d1e71eae417fae7f9727fb247ac75e386499bcdf0e6413dd12e9a150ae62", "type": "request"}
+mallory  20:37:31  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  20:39:32  Member connected from 127.0.0.1:65128
+mallory  20:39:32  Intercepted member certificate and X.
+mallory  20:39:32  A1 SUCCESS: two independent handshakes established.
+mallory  20:39:32  Mallory can read and forward application messages.
+mallory  20:39:36  INTERCEPTED MEMBER -> SERVER: {"R": "aa9f7b27b48e5eaf80db081ee35cafb67270224ffd3a1259cf0a1f3c59d834f3cd8d725d8e6b8cf337111486187530d3283ee7515cf7090800a5bd7b1663d665ebae16cf70d9a9127b8f1c5641675def15c775e8ca6ad47d323e1ca2e6322f710723ac53f9554f49a4bc8a30679589fbce333c3369b4b5556dfc237e78d919f43fad230a6ad175f99db177b374ac7dc3d1c777179329d68edf881339c06f3ad1ceec4c5318e21e2364877fd468363c5f6ce606be29ec4db4dad679b736628d7bcca80c7a387c46f4a5a967a97a3d34fd580771347e01938cf258ef4e7489911946343dcca33b94affb685ab85886bb53bda9e376bf0235cbb27b3b30e1cd6d66", "type": "login"}
+mallory  20:39:36  INTERCEPTED SERVER -> MEMBER: {"e": "b0b60e29debb9efa11d78020f32a9d50", "type": "challenge"}
+mallory  20:39:36  INTERCEPTED MEMBER -> SERVER: {"type": "response", "z": "4add6fa39c9f181ea9ac6fe393b823d575c82f1fd1bbc87ab6ccdba4e16ec8b071bb701bf91d4c6933994567f21bc241e1b10147bb2627ea2d5eaa99fc37134747449d80f4df228501327816b47c984d5eff5b45bc57ebb87827c5975ff42057330492b9a239e2e479c7a7a3bcf7564ff0bd81489124d79292aa185202a747a3963f8812883b345825fd5cf6358cefbcb09c3956bad5a1a704df70ae9136fc3d28911b6e50c727ec1bfa8abc2b60152014c2b85df863c53e615c4794d73b9e529b999edf7b40ce9686d39adb515b704d0e3f883a1f9bb1b4aa8a8ea1a9041208dd8b7eb863c7701e5ab70d71618c8e57d81732b449e6b95157b2a7f0049b0903"}
+mallory  20:39:37  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  20:39:37  INTERCEPTED MEMBER -> SERVER: {"body": {"amount": 1, "reason": "mitm_capture_test"}, "op": "spend", "seq": 23, "sig": "3045022037102e237dfa92231019a124dd31d115512c112820cc036607a900655a6d2006022100e0f7a5809c05a0974afe26d8ab89e15f9b6964ea39ae039fb5a2b3c291a98146", "type": "request"}
+mallory  20:39:37  INTERCEPTED SERVER -> MEMBER: {"ok": true, "type": "result"}
+mallory  20:40:44  SERVER -> MEMBER forwarding stopped: Failed to receive secure message
