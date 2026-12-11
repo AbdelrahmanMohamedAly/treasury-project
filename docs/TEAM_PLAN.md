@@ -116,10 +116,12 @@ Functions with a weak mode take `weak=frozenset()`, the set of `--weak` names in
 **Abdelrahman: `login.py` / `requests.py`** (starter names)
 | Function | Returns |
 |---|---|
-| `register_login_secret`, `make_interactive_response`, `verify_interactive_login` | as in the starter docstrings |
-| `make_noninteractive_response(name, x_M, X_M, N, weak=frozenset())` / `verify_noninteractive_login(name, X_M, R, z, N, weak=frozenset())` | `(R, z)` / `bool` |
+| `register_login_secret(name, p, q, g)` | `(x_M, X_M)` |
+| `make_login_commitment(p, q, g)` / `make_challenge()` / `make_interactive_response(x_M, e, q, k)` | `(k, R)` / 128-bit `e` / `z` |
+| `verify_interactive_login(R, z, e, X_M, p, q, g)` | `bool` |
+| `make_nonce()` / `make_noninteractive_response(name, x_M, X_M, N, p, q, g)` / `verify_noninteractive_login(name, X_M, R, z, N, p, q, g)` | 128-bit `N` / `(R, z)` / `bool` |
 | `sign_request(private_key, group, name, seq, op, body)` | `{"type": "request", "op", "seq", "body", "sig"}` |
-| `verify_request(public_key_pem, request, last_sequence)` | `bool` |
+| `verify_request(public_key_pem, name, request, last_sequence)` / `request_problem(...)` | `bool` / reason `str` or `None` |
 
 ## Files (fixed)
 | File | Written by | Contents |
