@@ -1,95 +1,323 @@
-# Treasury Project — Student Starter
+﻿# Treasury Project
 
-This is the common starting point for the Treasury Project. It provides a runnable TCP server/client baseline, length-prefixed JSON messaging, configuration, logging, command-line parsing, and shared serialization/hash helpers.
+## Group Information
 
-It deliberately does **not** implement the assessed cryptographic protocols. Complete the `TODO` sections in the milestone modules and keep private values in the owning program's files.
+- **Group ID:** `13003657-16002801-16008331`
+- **Group size:** 5 members
+- **Threshold:** 3 out of 5 members
+- **Members:** M1, M2, M3, M4, M5
 
-## Requirements
+## 1. Requirements
 
 - Python 3.10+
 - `cryptography`
-- `ecdsa` (needed only if you implement optional attack A2)
-- Wireshark for the required captures
+- Wireshark for network captures
 
-Install:
+### Installation (Windows PowerShell)
 
-```bash
+```powershell
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-## Before running
+For every new PowerShell terminal:
 
-1. Set `GROUP` in `config.py` to all group members' student IDs, sorted numerically and joined with `-`.
-2. Agree on the same `GROUP` value across every machine/program.
-3. Read `docs/IMPLEMENTATION_CHECKLIST.md` and the project Overview/Milestones supplied by the instructor.
+```powershell
+cd C:\Users\LOQ\Desktop\treasury-project
+.\.venv\Scripts\Activate.ps1
+```
 
-## Run the baseline connection
+## 2. Initial Setup
+
+Generate the server key pair:
+
+```powershell
+python -m treasury.server keygen
+```
+
+Generate the five member key pairs:
+
+```powershell
+python -m treasury.member keygen --name M1
+python -m treasury.member keygen --name M2
+python -m treasury.member keygen --name M3
+python -m treasury.member keygen --name M4
+python -m treasury.member keygen --name M5
+```
+
+Run the founder setup:
+
+```powershell
+python -m treasury.founder --t 3 --n 5
+```
+
+This generates the certificates, member shares, commitments, and encrypted vault data.
+
+Run the initial setup when provisioning a fresh project environment. Do not regenerate keys or founder data during an ordinary demonstration unless intentionally resetting the environment.
+
+## 3. Starting the Secure System
+
+Start the server in Terminal 1:
+
+```powershell
+python -m treasury.server
+```
+
+Start members in separate terminals:
+
+```powershell
+python -m treasury.member --name M1
+```
+
+```powershell
+python -m treasury.member --name M2
+```
+
+```powershell
+python -m treasury.member --name M3
+```
+
+```powershell
+python -m treasury.member --name M5
+```
+
+Members connect through the authenticated handshake and then accept interactive commands in their own terminals.
+
+### Member Commands
+
+Commands are typed inside the running member terminal:
+
+| Command | Purpose |
+|---|---|
+| `register` | Register the member's login public value |
+| `login` | Perform interactive authentication |
+| `login-ni` | Perform non-interactive authentication |
+| `check-share` | Verify the member's share against commitments |
+| `open` | Request a vault opening |
+| `share NUMBER` | Submit a decryption share for an opening |
+| `quit` | Exit the member program |
+
+For a vault-opening demonstration, authenticate the required members, request an opening using `open`, and submit shares using `share NUMBER`. The threshold is 3 valid shares.
+
+## 4. Running the Tests
+
+With the virtual environment activated:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+The completed test run passed 54 tests.
+
+## 5. Mandatory Attack Demonstrations
+
+### A1 â€” Unsigned Handshake
+
+**Objective:** Demonstrate that an unsigned handshake allows a man-in-the-middle attacker to establish independent connections with the client and server.
+
+#### Weak implementation
+
+Terminal 1 â€” Start the weak server:
+
+```powershell
+python -m treasury.server --weak unsigned-handshake
+```
+
+Terminal 2 â€” Start Mallory:
+
+```powershell
+python -m treasury.mallory --attack A1 --weak unsigned-handshake
+```
+
+Terminal 3 â€” Connect M1 through Mallory:
+
+```powershell
+python -m treasury.member --name M1 --port 6000 --weak unsigned-handshake
+```
+
+**Expected result:**
+
+- Mallory establishes two independent handshakes.
+- Mallory can read and forward application messages.
+- The member connects through the proxy.
+
+#### Secure implementation
 
 Terminal 1:
 
-```bash
-python -m treasury.server --name server
+```powershell
+python -m treasury.server
 ```
 
 Terminal 2:
 
-```bash
+```powershell
+python -m treasury.mallory --attack A1 --weak unsigned-handshake
+```
+
+Terminal 3:
+
+```powershell
+python -m treasury.member --name M1 --port 6000
+```
+
+**Expected result:**
+
+The member refuses the connection because the server handshake signature is invalid.
+
+The secure handshake prevents Mallory from successfully impersonating the server.
+
+### A5 â€” Missing Decryption Proof
+
+**Objective:** Demonstrate why decryption shares must include valid Chaumâ€“Pedersen proofs.
+
+#### Weak implementation
+
+Terminal 1 â€” Start the server with proof verification disabled:
+
+```powershell
+python -m treasury.server --weak no-proof
+```
+
+Start the member clients in separate terminals. M3 is the cheating member:
+
+```powershell
 python -m treasury.member --name M1
 ```
 
-The member sends a baseline `hello` message and the server logs and acknowledges it. This is **only a transport smoke test**; it is not the secure channel, certificate validation, login, or signed-request protocol required by Milestone 1.
+```powershell
+python -m treasury.member --name M2
+```
 
-Stop either program with Ctrl+C.
+```powershell
+python -m treasury.member --name M3 --weak no-proof --cheat
+```
 
-## Project layout
+```powershell
+python -m treasury.member --name M5
+```
+
+Authenticate the members as required. In one member terminal, type:
 
 ```text
-treasury/
-  config.py          Shared project parameters
-  encoding.py        Canonical JSON and project hash H
-  logging_utils.py   Consistent console + per-program file logs
-  framing.py         4-byte big-endian length-prefixed JSON over TCP
-  network.py         Small reusable TCP server/client helpers
-  certificates.py    Certificate data model and TODOs
-  channel.py         Milestone 1 ECDH/handshake/AES-GCM TODOs
-  login.py           Milestone 1 proof-of-knowledge login TODOs
-  requests.py        Milestone 1 signed request/replay protection TODOs
-  sharing.py         Milestone 2 Shamir sharing/commitment TODOs
-  opening.py         Milestone 2 verifiable decryption TODOs
-  voting.py          Milestone 3 encrypted ballot TODOs
-  server.py          Runnable baseline server
-  member.py          Runnable baseline member
-  founder.py         Founder setup entry point (TODO)
-  mallory.py         Attack harness entry point (TODO)
+open
 ```
 
-## Important rules
+Use the returned opening number in the member terminals:
 
-- Use `secrets`, never `random`, for cryptographic randomness.
-- Never log private keys, login secrets, Shamir shares, or plaintext vault keys.
-- Keep each program's private values in its own data directory. Do not read another program's private files.
-- Use `--weak <name>` only when demonstrating the corresponding deliberately weakened implementation. With no `--weak` option, run the secure implementation.
-- The default listener is `127.0.0.1:5050`. Mallory's proxy should listen on port `6000` when you implement A1.
-- The transport smoke test sends JSON in cleartext. Do not mistake it for the encrypted channel required by Milestone 1.
-- Add tests as you implement each protocol. Do not rely only on a successful demo run.
-
-## Weakness names reserved by the specification
-
-| Attack | CLI weakness name | Status |
-|---|---|---|
-| A1 unsigned handshake | `unsigned-handshake` | Mandatory |
-| A2 reused signing nonce | `fixed-nonce` | Optional bonus |
-| A3 short login challenge | `short-challenge` | Optional bonus |
-| A4 replayed non-interactive login | `no-nonce` | Optional bonus |
-| A5 missing decryption proof | `no-proof` | Mandatory |
-| A6 missing share check | `no-share-check` | Optional bonus |
-| A7 unsigned ballots | `unsigned-ballots` | Optional bonus |
-
-## Tests
-
-```bash
-python -m unittest discover -s tests -v
+```text
+share NUMBER
 ```
+
+M3 sends an incorrect decryption share without a proof. The weak server accepts it because proof verification is disabled.
+
+**Expected result:** The invalid share is accepted, but the resulting vault decryption fails authentication.
+
+#### Secure implementation
+
+Stop the previous processes and start a normal server:
+
+```powershell
+python -m treasury.server
+```
+
+Start the members again. M3 still attempts to cheat, but proof verification is enabled:
+
+```powershell
+python -m treasury.member --name M1
+```
+
+```powershell
+python -m treasury.member --name M2
+```
+
+```powershell
+python -m treasury.member --name M3 --cheat
+```
+
+```powershell
+python -m treasury.member --name M5
+```
+
+Authenticate the members as required. Request a new opening:
+
+```text
+open
+```
+
+Submit the shares using the returned opening number:
+
+```text
+share NUMBER
+```
+
+**Expected result:**
+
+- M3's invalid decryption proof is rejected.
+- Valid members' shares are accepted.
+- Three valid shares are sufficient to open the vault.
+- The vault opens successfully and returns `Treasury Vault Secret`.
+
+## 6. Evidence
+
+The following folders contain supporting screenshots and logs:
+
+```text
+A1_Evidence/
+    A1_Weak_Handshake_Success.png
+    A1_Secure_Handshake_Refused.png
+
+A5_Evidence/
+    A5_Cheating_Member.png
+    A5_Secure_Proof_Rejected.png
+    A5_Secure_Vault_Opened.png
+    A5_Weak_Mode_Vault_Failed.png
+    logs/
+```
+
+Required Wireshark captures and attack screen recordings must also be included according to the official project submission requirements. Screenshots alone do not replace the required packet captures or recordings.
+
+## 7. Project Structure
+
+```text
+treasury-project/
+â”œâ”€â”€ treasury/
+â”‚   â”œâ”€â”€ certificates.py
+â”‚   â”œâ”€â”€ channel.py
+â”‚   â”œâ”€â”€ login.py
+â”‚   â”œâ”€â”€ requests.py
+â”‚   â”œâ”€â”€ sharing.py
+â”‚   â”œâ”€â”€ opening.py
+â”‚   â”œâ”€â”€ voting.py
+â”‚   â”œâ”€â”€ server.py
+â”‚   â”œâ”€â”€ member.py
+â”‚   â”œâ”€â”€ founder.py
+â”‚   â””â”€â”€ mallory.py
+â”œâ”€â”€ tests/
+â”œâ”€â”€ docs/
+â”œâ”€â”€ runtime/
+â”œâ”€â”€ A1_Evidence/
+â”œâ”€â”€ A5_Evidence/
+â”œâ”€â”€ requirements.txt
+â””â”€â”€ README.md
+```
+
+## 8. Security Notes
+
+- Cryptographic randomness must use secure randomness sources.
+- Private keys, login secrets, Shamir shares, and plaintext vault keys must not be exposed in logs.
+- Weakness flags are used only for attack demonstrations.
+- Running the server without a `--weak` option selects the secure implementation.
+- The default server listener is `127.0.0.1:5050`.
+- Mallory's A1 proxy listens on port `6000`.
+- The vault uses a 3-of-5 threshold.
+
+## 9. Attack Summary
+
+| Attack | Weakness | Security Fix | Requirement |
+|---|---|---|---|
+| A1 | Unsigned handshake | Verify handshake signatures | Mandatory |
+| A5 | Missing decryption proof | Verify Chaumâ€“Pedersen proofs | Mandatory |
+
+Optional attacks are not claimed as completed in this README.

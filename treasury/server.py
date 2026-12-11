@@ -428,7 +428,7 @@ def keygen(log) -> None:
     key_dir.mkdir(parents=True, exist_ok=True)
     certificates.save_private_key(key, key_dir / "key.pem")
     PUBLIC_DIR.mkdir(parents=True, exist_ok=True)
-    (PUBLIC_DIR / f"{NAME}.pub.pem").write_text(certificates.public_key_pem(key), encoding="utf-8")
+    (PUBLIC_DIR / f"{NAME}.pub.pem").write_text(certificates.public_key_pem(key.public_key()), encoding="utf-8")
     log.info("key pair created; public key in %s for the founder to certify", PUBLIC_DIR / f"{NAME}.pub.pem")
 
 
