@@ -112,7 +112,10 @@ def main() -> None:
         "C": [format(c, "x") for c in commitments],
     }
     commitments_doc["sig"] = sign(founder_sk, commitments_doc)
-    _write_json(pub_dir / "commitments.json", commitments_doc)
+    # "Uploaded to the server": the founder puts them in the server's folder; members get the
+    # commitments from the server (request get-commitments) and check the founder's signature.
+    server_dir = base / "server"
+    _write_json(server_dir / "commitments.json", commitments_doc)
 
     raw_vault = make_vault(h, args.vault_text.encode("utf-8"))
     vault_doc = {
@@ -123,7 +126,7 @@ def main() -> None:
         "ciphertext": raw_vault["ciphertext"].hex(),
     }
     vault_doc["sig"] = sign(founder_sk, vault_doc)
-    _write_json(pub_dir / "vault.json", vault_doc)
+    _write_json(server_dir / "vault.json", vault_doc)
 
     del s, coeffs, shares, commitments, raw_vault
     log.info("founder setup complete (t=%d, n=%d)", args.t, args.n)

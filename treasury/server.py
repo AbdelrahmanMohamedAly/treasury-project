@@ -6,7 +6,7 @@
 Every connection starts with Emad's signed handshake (channel.server_handshake). After it,
 messages are JSON objects with a "type" field (formats in docs/TEAM_PLAN.md):
     register, login (interactive), login-ni (non-interactive), request (signed), ballot.
-Signed-request ops: spend (M1); open-vault, get-opening, decryption-share, complaint (M2);
+Signed-request ops: spend (M1); get-commitments, open-vault, get-opening, decryption-share, complaint (M2);
 vote-request, close-vote (M3). Other weak modes used here: --weak no-proof (attack A5).
 """
 import argparse
@@ -39,6 +39,19 @@ def h8(x: int) -> str:
 
 class Rejected(Exception):
     """A request op refuses the request: logged, replied with ok=false, not added to the ledger."""
+
+
+def short(value) -> str:
+    """JSON for a log line, with long hex numbers cut to their first 8 digits (Overview: logs)."""
+    def cut(v):
+        if isinstance(v, dict):
+            return {k: cut(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [cut(x) for x in v]
+        if isinstance(v, str) and len(v) > 16:
+            return v[:8] + ".."
+        return v
+    return json.dumps(cut(value))
 
 
 def result(ok: bool, error: str | None = None, **extra) -> dict:
@@ -218,7 +231,7 @@ class TreasuryServer:
                 self.log.info("request %s seq %s %s: signature OK but unknown op, rejected", session.name, seq, op)
                 return result(False, f"unknown op {op!r}")
             self.state.members[session.name]["last_seq"] = seq  # a valid signature uses up its seq
-            self.log.info("request %s seq %d %s %s: signature OK", session.name, seq, op, json.dumps(msg["body"]))
+            self.log.info("request %s seq %d %s %s: signature OK", session.name, seq, op, short(msg["body"]))
             try:
                 extra = REQUEST_OPS[op](self, session, msg) or {}
             except Rejected as exc:
@@ -233,18 +246,19 @@ class TreasuryServer:
 
     # ---------------------------------------------------------------- M2/M3 shared helpers
     def public_setup(self) -> dict:
-        """t, n, commitments C and the vault from the founder's public files.
+        """t, n, commitments C and the vault that the founder uploaded to the server's folder.
         Both files must carry GROUP and the founder's signature."""
         founder_pem = (self.public_dir / "founder.pub").read_text(encoding="utf-8")
         docs = {}
         for name in ("commitments", "vault"):
-            doc = json.loads((self.public_dir / f"{name}.json").read_text(encoding="utf-8"))
+            doc = json.loads((self.state.path.parent / f"{name}.json").read_text(encoding="utf-8"))
             unsigned = {k: v for k, v in doc.items() if k != "sig"}
             if doc.get("group") != GROUP or not certificates.verify_signature(founder_pem, unsigned, doc.get("sig", "")):
                 raise Rejected(f"{name}.json is not signed by the founder for GROUP {GROUP}")
             docs[name] = doc
         com = docs["commitments"]
-        return {"t": com["t"], "n": com["n"], "C": [int(c, 16) for c in com["C"]], "vault": docs["vault"]}
+        return {"t": com["t"], "n": com["n"], "C": [int(c, 16) for c in com["C"]], "vault": docs["vault"],
+                "commitments_doc": com}
 
     def new_opening(self, kind: str, c1: int, c2: int, vote: int | None = None) -> int:
         number = len(self.openings) + 1
@@ -309,6 +323,14 @@ def op_open_vault(server: TreasuryServer, session: Session, request: dict) -> di
     server.log.info("opening %d: %s asks to open the vault, c1=%s; %d members must send decryption shares",
                     number, session.name, h8(int(v["c1"], 16)), setup["t"])
     return {"opening": number}
+
+
+def op_get_commitments(server: TreasuryServer, session: Session, request: dict) -> dict:
+    """M2 step 2: the server gives every member the founder's signed commitments C_0..C_{t-1}."""
+    doc = server.public_setup()["commitments_doc"]
+    server.log.info("commitments sent to %s: t=%d n=%d C_0=h=%s (signed by the founder)",
+                    session.name, doc["t"], doc["n"], doc["C"][0][:8])
+    return {"commitments": doc}
 
 
 def op_get_opening(server: TreasuryServer, session: Session, request: dict) -> dict:
@@ -412,6 +434,7 @@ def handle_ballot(server: TreasuryServer, session: Session, msg: dict) -> dict:
 
 REQUEST_OPS.update({
     "open-vault": op_open_vault,
+    "get-commitments": op_get_commitments,
     "get-opening": op_get_opening,
     "decryption-share": op_decryption_share,
     "complaint": op_complaint,

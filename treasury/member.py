@@ -13,7 +13,7 @@ commands typed in its terminal:
     login                    interactive login (R, then e, then z)
     login-ni                 non-interactive login (N, then R and z)
     spend <amount> <reason>  signed request, added to the server's ledger
-    check-share              check g^s_i = h_i against the founder's commitments; complain if not
+    check-share              check g^s_i = h_i again (it also runs by itself after every login)
     open                     ask to open the vault; prints the opening number
     share <opening>          send d_i = c1^s_i with its proof for that opening (vault or vote total)
     vote-request <amount> <reason>   open a vote on spending; prints the vote number
@@ -51,6 +51,7 @@ class MemberClient:
         self.weak = frozenset(weak)
         self.cheat = cheat
         self.public_dir = Path(public_dir)
+        self._commitments = None  # (t, n, C) once received from the server and checked
 
     # ---------------------------------------------------------------- private files
     def _login_file(self) -> Path:
@@ -125,13 +126,22 @@ class MemberClient:
 
     # ---------------------------------------------------------------- Milestone 2
     def commitments(self) -> tuple[int, int, list[int]]:
-        """(t, n, C) from the founder's public commitments.json, after checking GROUP and the founder's signature."""
-        founder_pem = (self.public_dir / "founder.pub").read_text(encoding="utf-8")
-        doc = json.loads((self.public_dir / "commitments.json").read_text(encoding="utf-8"))
-        unsigned = {k: v for k, v in doc.items() if k != "sig"}
-        if doc.get("group") != GROUP or not certificates.verify_signature(founder_pem, unsigned, doc.get("sig", "")):
-            raise ValueError("commitments.json is not signed by the founder for our GROUP")
-        return doc["t"], doc["n"], [int(c, 16) for c in doc["C"]]
+        """(t, n, C): the founder's commitments, which the server gives to every member (M2 step 2).
+        Accepted only with our GROUP and the founder's signature (founder.pub, received at setup)."""
+        if self._commitments is None:
+            reply = self.request("get-commitments", {})
+            if not reply.get("ok"):
+                raise ValueError(f"server did not send the commitments: {reply.get('error')}")
+            doc = reply["commitments"]
+            founder_pem = (self.public_dir / "founder.pub").read_text(encoding="utf-8")
+            unsigned = {k: v for k, v in doc.items() if k != "sig"}
+            sig_ok = doc.get("group") == GROUP and certificates.verify_signature(founder_pem, unsigned, doc.get("sig", ""))
+            self.log.info("commitments from server: group %s, founder signature %s", doc.get("group"),
+                          "OK" if sig_ok else "FAILED, rejected")
+            if not sig_ok:
+                raise ValueError("commitments are not signed by the founder for our GROUP")
+            self._commitments = (doc["t"], doc["n"], [int(c, 16) for c in doc["C"]])
+        return self._commitments
 
     def my_share(self) -> tuple[int, int]:
         """(i, s_i) from this member's own share.json, handed over by the founder."""
@@ -196,6 +206,17 @@ class MemberClient:
 
 
 # -------------------------------------------------------------------- terminal commands
+def check_share_after_login(client: MemberClient) -> None:
+    """M2 step 3: every member checks its share as soon as it can talk to the server (A6: M4
+    complains at setup). Skipped when the founder has not given this member a share."""
+    if not (client.data_dir / "share.json").exists():
+        return
+    try:
+        client.check_share()
+    except (OSError, ValueError, KeyError) as exc:
+        client.log.info("share check not possible yet: %s", exc)
+
+
 def run_command(client: MemberClient, line: str) -> bool:
     """Run one typed command. Returns False when the member should quit."""
     words = line.split()
@@ -206,10 +227,10 @@ def run_command(client: MemberClient, line: str) -> bool:
         return False
     if cmd == "register":
         client.register()
-    elif cmd == "login":
-        client.login_interactive()
-    elif cmd == "login-ni":
-        client.login_noninteractive()
+    elif cmd in ("login", "login-ni"):
+        ok = client.login_interactive() if cmd == "login" else client.login_noninteractive()
+        if ok:
+            check_share_after_login(client)
     elif cmd == "spend" and args and args[0].isdigit():
         client.request("spend", {"amount": int(args[0]), "reason": " ".join(args[1:])})
     elif cmd == "check-share":

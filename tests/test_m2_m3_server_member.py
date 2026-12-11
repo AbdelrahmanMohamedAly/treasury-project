@@ -14,7 +14,7 @@ from stand_ins import PlainConnection, generate_key, patch_certificates, public_
 
 from treasury import sharing, vault
 from treasury.config import G, GROUP, P, Q
-from treasury.member import MemberClient
+from treasury.member import MemberClient, run_command
 from treasury.server import ServerState, TreasuryServer
 
 
@@ -38,6 +38,8 @@ class Base(unittest.TestCase):
         self.root = Path(tmp.name)
         self.public = self.root / "public"
         self.public.mkdir()
+        self.upload = self.root / "server"   # the founder "uploads" commitments and vault here
+        self.upload.mkdir()
         self.founder_setup()
         self.state = ServerState(self.root / "server" / "state.json")
         self.lines = []
@@ -60,8 +62,9 @@ class Base(unittest.TestCase):
         vdoc = {"group": GROUP, "c1": format(v["c1"], "x"), "c2": format(v["c2"], "x"),
                 "nonce": v["nonce"].hex(), "ciphertext": v["ciphertext"].hex()}
         vdoc["sig"] = sign(founder, vdoc)
-        (self.public / "commitments.json").write_text(json.dumps(com))
-        (self.public / "vault.json").write_text(json.dumps(vdoc))
+        (self.upload / "commitments.json").write_text(json.dumps(com))
+        (self.upload / "vault.json").write_text(json.dumps(vdoc))
+        self.founder_key = founder
         for i in range(1, self.N + 1):
             d = self.root / f"M{i}"
             d.mkdir(exist_ok=True)
@@ -142,6 +145,39 @@ class VaultTests(Base):
         for i in (1, 3, 4):
             self.member(f"M{i}", weak=weak).send_share(number)
         self.assertIsNone(self.opened_file(number))
+        self.assertFalse(self.logged("COMPLAINT"))
+
+
+class SetupThroughServerTests(Base):
+    def test_members_get_commitments_from_the_server(self):
+        m2 = self.member("M2")
+        t, n, C = m2.commitments()
+        self.assertEqual((t, n, len(C)), (3, 5, 3))
+        self.assertTrue(self.logged("commitments sent to M2"))
+        self.assertTrue(any(e["op"] == "get-commitments" for e in self.state.ledger))
+
+    def test_commitments_not_signed_by_founder_are_refused(self):
+        doc = json.loads((self.upload / "commitments.json").read_text())
+        doc["C"][0] = format(pow(G, 7, P), "x")  # someone swaps h after the founder signed
+        (self.upload / "commitments.json").write_text(json.dumps(doc))
+        with self.assertRaises(Exception):
+            self.member("M1").commitments()
+
+    def test_share_is_checked_right_after_login(self):
+        lines = []
+        m1 = self.member("M1")
+        m1.log.info = lambda fmt, *a: lines.append(fmt % a)
+        run_command(m1, "login-ni")
+        self.assertTrue(any(line.startswith("share check: g^s_1=") and line.endswith("OK") for line in lines))
+
+    def test_A6_secure_M4_complains_at_login(self):
+        self.founder_setup(bad_share=4)
+        run_command(self.member("M4"), "login")
+        self.assertTrue(self.logged("COMPLAINT from M4"))
+
+    def test_A6_weak_M4_does_not_notice_at_login(self):
+        self.founder_setup(bad_share=4)
+        run_command(self.member("M4", weak=frozenset({"no-share-check"})), "login")
         self.assertFalse(self.logged("COMPLAINT"))
 
 
