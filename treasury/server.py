@@ -455,6 +455,16 @@ def keygen(log) -> None:
     log.info("key pair created; public key in %s for the founder to certify", PUBLIC_DIR / f"{NAME}.pub.pem")
 
 
+def member_names() -> set[str]:
+    """The members the server expects: M1 .. Mn, the names the founder certified (M<i>.cert.json)."""
+    names = set()
+    i = 1
+    while (PUBLIC_DIR / f"M{i}.cert.json").exists():
+        names.add(f"M{i}")
+        i += 1
+    return names
+
+
 def run(host: str, port: int, weak: frozenset, log) -> None:
     key = certificates.load_private_key(DATA_DIR / NAME / "key.pem")
     cert = json.loads((PUBLIC_DIR / f"{NAME}.cert.json").read_text(encoding="utf-8"))
@@ -463,11 +473,15 @@ def run(host: str, port: int, weak: frozenset, log) -> None:
 
     def handle(sock, address):
         try:
-            conn = channel.server_handshake(sock, key, cert, founder_pem, weak)
+            conn = channel.server_handshake(sock, key, cert, founder_pem, weak, allowed_names=member_names())
         except Exception as exc:
             log.info("handshake from %s:%d REFUSED: %s", address[0], address[1], exc)
             sock.close()
             return
+        peer = conn.peer_certificate
+        log.info("handshake from %s: certificate OK (group %s, expires %s), signature %s",
+                 conn.peer_name, peer.get("group"), peer.get("expires"),
+                 "NOT CHECKED (--weak unsigned-handshake)" if "unsigned-handshake" in weak else "OK")
         log.info("secure channel established with %s", conn.peer_name)
         server.serve(conn)
 

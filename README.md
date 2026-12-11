@@ -1,4 +1,4 @@
-﻿# Treasury Project
+# Treasury Project
 
 ## Group Information
 
@@ -112,25 +112,25 @@ The completed test run passed 54 tests.
 
 ## 5. Mandatory Attack Demonstrations
 
-### A1 â€” Unsigned Handshake
+### A1 — Unsigned Handshake
 
 **Objective:** Demonstrate that an unsigned handshake allows a man-in-the-middle attacker to establish independent connections with the client and server.
 
 #### Weak implementation
 
-Terminal 1 â€” Start the weak server:
+Terminal 1 — Start the weak server:
 
 ```powershell
 python -m treasury.server --weak unsigned-handshake
 ```
 
-Terminal 2 â€” Start Mallory:
+Terminal 2 — Start Mallory:
 
 ```powershell
 python -m treasury.mallory --attack A1 --weak unsigned-handshake
 ```
 
-Terminal 3 â€” Connect M1 through Mallory:
+Terminal 3 — Connect M1 through Mallory:
 
 ```powershell
 python -m treasury.member --name M1 --port 6000 --weak unsigned-handshake
@@ -138,9 +138,19 @@ python -m treasury.member --name M1 --port 6000 --weak unsigned-handshake
 
 **Expected result:**
 
-- Mallory establishes two independent handshakes.
-- Mallory can read and forward application messages.
+- Mallory establishes two independent handshakes. Her log shows the X that M1 sent and the different X she sent the server.
+- Mallory can read and forward application messages: in M1 type `login` and `spend 50 pizza`, and her log shows R, e, z and the request in clear.
 - The member connects through the proxy.
+
+**She still cannot change M1's signed request.** Restart Mallory with `--change-amount`:
+
+```powershell
+python -m treasury.mallory --attack A1 --weak unsigned-handshake --change-amount 9999
+```
+
+In M1 type `login`, then `spend 50 pizza`. Mallory's log shows `CHANGED request seq N spend: amount 50 -> 9999`,
+and the server log shows `request M1 seq N spend: signature FAILED, rejected`. The request is not in the ledger,
+because the signature covers `["request", GROUP, name, seq, op, body]`.
 
 #### Secure implementation
 
@@ -168,13 +178,13 @@ The member refuses the connection because the server handshake signature is inva
 
 The secure handshake prevents Mallory from successfully impersonating the server.
 
-### A5 â€” Missing Decryption Proof
+### A5 — Missing Decryption Proof
 
-**Objective:** Demonstrate why decryption shares must include valid Chaumâ€“Pedersen proofs.
+**Objective:** Demonstrate why decryption shares must include valid Chaum–Pedersen proofs.
 
 #### Weak implementation
 
-Terminal 1 â€” Start the server with proof verification disabled:
+Terminal 1 — Start the server with proof verification disabled:
 
 ```powershell
 python -m treasury.server --weak no-proof
@@ -286,29 +296,71 @@ The secure channel uses a monotonically increasing counter for each encrypted fr
 - The server closes the connection when replay protection detects an invalid frame.
 
 The replay demonstration is captured in `submission/evidence/replay/6_replayed_frame.pcapng`.
+
+### Making capture 6 (replayed frame)
+
+Start Wireshark on the loopback adapter with the filter `tcp.port == 5050 || tcp.port == 6000`, then:
+
+```powershell
+python -m treasury.server
+```
+
+```powershell
+python -m treasury.mallory --attack replay
+```
+
+```powershell
+python -m treasury.member --name M1 --port 6000
+```
+
+In M1 type `login`. Mallory relays the bytes unchanged, keeps M1's first encrypted frame (nonce counter 0)
+and sends it to the server a second time. Her log shows `REPLAYED the same frame (nonce counter=0 again)`;
+the server log shows `connection with M1 CLOSED: Replayed or out-of-order frame`. In Wireshark, point at
+the two frames starting with the same 12-byte counter `000000000000000000000000`, then the server's FIN.
+
+### Certificates that are refused
+
+The founder writes three bad certificates to `runtime/data/public/`: `bad_wrong_signer.cert.json`,
+`bad_wrong_group.cert.json` and `bad_wrong_name.cert.json` (name `M99`). With the server running:
+
+```powershell
+python -m treasury.mallory --attack bad-cert --cert runtime/data/public/bad_wrong_signer.cert.json
+```
+
+```powershell
+python -m treasury.mallory --attack bad-cert --cert runtime/data/public/bad_wrong_group.cert.json
+```
+
+```powershell
+python -m treasury.mallory --attack bad-cert --cert runtime/data/public/bad_wrong_name.cert.json
+```
+
+Each time Mallory's log shows `certificate REFUSED` and the server log shows `handshake from ... REFUSED`. The server
+only accepts certificates for the members the founder certified (M1 .. Mn).
+
 ## 8. Project Structure
 
 ```text
 treasury-project/
-â”œâ”€â”€ treasury/
-â”‚   â”œâ”€â”€ certificates.py
-â”‚   â”œâ”€â”€ channel.py
-â”‚   â”œâ”€â”€ login.py
-â”‚   â”œâ”€â”€ requests.py
-â”‚   â”œâ”€â”€ sharing.py
-â”‚   â”œâ”€â”€ opening.py
-â”‚   â”œâ”€â”€ voting.py
-â”‚   â”œâ”€â”€ server.py
-â”‚   â”œâ”€â”€ member.py
-â”‚   â”œâ”€â”€ founder.py
-â”‚   â””â”€â”€ mallory.py
-â”œâ”€â”€ tests/
-â”œâ”€â”€ docs/
-â”œâ”€â”€ runtime/
-â”œâ”€â”€ A1_Evidence/
-â”œâ”€â”€ A5_Evidence/
-â”œâ”€â”€ requirements.txt
-â””â”€â”€ README.md
+├── treasury/
+│   ├── certificates.py
+│   ├── channel.py
+│   ├── login.py
+│   ├── requests.py
+│   ├── sharing.py
+│   ├── opening.py
+│   ├── voting.py
+│   ├── server.py
+│   ├── member.py
+│   ├── founder.py
+│   └── mallory.py
+├── tests/
+├── docs/
+├── runtime/
+├── A1_Evidence/
+├── A5_Evidence/
+├── requirements.txt
+└── README.md
 ```
 
 ## 9. Security Notes
@@ -326,7 +378,7 @@ treasury-project/
 | Attack | Weakness | Security Fix | Requirement |
 |---|---|---|---|
 | A1 | Unsigned handshake | Verify handshake signatures | Mandatory |
-| A5 | Missing decryption proof | Verify Chaumâ€“Pedersen proofs | Mandatory |
+| A5 | Missing decryption proof | Verify Chaum–Pedersen proofs | Mandatory |
 
 Optional attacks are not claimed as completed in this README.
 
