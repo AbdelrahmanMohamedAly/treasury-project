@@ -492,7 +492,16 @@ Captures 4 and 5 are only for attacks A3 and A4, which we did not choose.
 `submission/` holds Emad's earlier captures, logs and the A1/A5 screenshots (`A1_Evidence/`, `A5_Evidence/`).
 Its secure capture was replaced by `captures/2_secure/` because it started after the handshake.
 
-The A1, A5 and A6 screen recordings are submitted with the project.
+### Attack recordings
+
+Each recording is under 3 minutes and shows the four steps: the goal and the weakness, the attack with the
+weakness switched on, the damage in the logs, and the fix with the line of code that stops it.
+
+| File | Attack | Length | Code shown for the fix |
+|---|---|---|---|
+| `recordings/A1.mp4` | A1, unsigned handshake (mandatory) | 1:30 | `treasury/channel.py` line 261 |
+| `recordings/A5.mp4` | A5, cheating member without a proof (mandatory) | 2:41 | `treasury/opening.py` line 43 |
+| `recordings/A6.mp4` | A6, dishonest founder (bonus) | 2:01 | `treasury/sharing.py` line 43 |
 
 ## 7. Replay Protection
 
