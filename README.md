@@ -492,6 +492,12 @@ Captures 4 and 5 are only for attacks A3 and A4, which we did not choose.
 `submission/` holds Emad's earlier captures, logs and the A1/A5 screenshots (`A1_Evidence/`, `A5_Evidence/`).
 Its secure capture was replaced by `captures/2_secure/` because it started after the handshake.
 
+### Design sheet
+
+`docs/Design_Sheet.pdf` (3 pages; source `docs/design_sheet.html`): GROUP with our names and IDs, a table of every
+value (who chooses it, who knows it, when it is created, public or secret), the message flow of each milestone,
+and one line per attack (Mallory's goal, the weakness, the fix).
+
 ### Attack recordings
 
 Each recording is under 3 minutes and shows the four steps: the goal and the weakness, the attack with the
