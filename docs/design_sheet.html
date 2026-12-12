@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Treasury Project - Design Sheet</title>
+<style>
+  @page { size: A4; margin: 10mm 11mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 8.5pt; line-height: 1.26; color: #111; margin: 0; }
+  h1 { font-size: 15pt; margin: 0 0 2px; }
+  h2 { font-size: 10.5pt; margin: 7px 0 3px; padding-bottom: 2px; border-bottom: 1.5px solid #333; }
+  h3 { font-size: 9.4pt; margin: 7px 0 3px; }
+  p { margin: 2px 0 4px; }
+  .sub { color: #444; margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 2px 0 5px; }
+  th, td { border: 1px solid #999; padding: 1px 3px; vertical-align: top; text-align: left; }
+  th { background: #e8e8e8; font-weight: 600; }
+  tr.sec td { background: #f3f3f3; font-weight: 600; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 7.5pt; }
+  .pub { color: #0a5d1a; font-weight: 600; }
+  .sec-v { color: #9a1010; font-weight: 600; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 7.8pt; line-height: 1.24; margin: 2px 0 4px;
+        padding: 4px 6px; border: 1px solid #bbb; background: #fafafa; white-space: pre-wrap; }
+  .two { display: flex; gap: 10px; }
+  .two > div { flex: 1; }
+  tr, pre, .two { page-break-inside: avoid; } h2, h3 { page-break-after: avoid; }
+  .note { color: #333; }
+</style>
+</head>
+<body>
+
+<div>
+<h1>Treasury Project &middot; Design Sheet</h1>
+<div class="sub">ICS505 &middot; Repository: <span class="mono">github.com/AbdelrahmanMohamedAly/treasury-project</span> &middot; Deadline 12 December 2026</div>
+
+<h2>1. Group</h2>
+<p><b>GROUP</b> = <code>13003657-16002801-16008331</code> (our IDs, smallest to largest, joined with <code>-</code>). It is set in
+<code>treasury/config.py</code> and enters every certificate, every hash H, every HKDF info string and every signed transcript.</p>
+<table>
+  <tr><th style="width:40%">Name</th><th style="width:25%">Student ID</th><th>GitHub</th></tr>
+  <tr><td>Mariam Ehab</td><td>13003657</td><td>Mariamehab-gif</td></tr>
+  <tr><td>Emad Ahmed Zakaria</td><td>16002801</td><td>emadzakaria</td></tr>
+  <tr><td>Abdelrahman Mohamed Aly</td><td>16008331</td><td>AbdelrahmanMohamedAly</td></tr>
+</table>
+
+<h3>Common parameters</h3>
+<table>
+  <tr><td style="width:28%">Group for login and treasury key</td><td>p = 2048-bit prime of RFC 3526 group 14, q = (p&minus;1)/2, g = 4. Exponents mod q, elements mod p. A received
+  element u is accepted only if 1 &lt; u &lt; p and u<sup>q</sup> mod p = 1.</td></tr>
+  <tr><td>Hash for every proof</td><td><code>H(label, *values)</code> = SHA-256 of the JSON list <code>["ICS505", GROUP, label, values as hex...]</code>, mod q.</td></tr>
+  <tr><td>Encoding</td><td>Big numbers as lowercase hex. Signed or hashed data uses canonical JSON: <code>sort_keys=True, separators=(",",":")</code>.
+  Frames on TCP: 4-byte big-endian length, then the bytes.</td></tr>
+  <tr><td>Signatures, channel</td><td>P-256 ECDSA (SHA-256); ECDH on P-256; HKDF-SHA256; AES-256-GCM. All secret randomness comes from <code>secrets</code>.</td></tr>
+  <tr><td>Programs and ports</td><td>founder, server (127.0.0.1:5050), members M1&ndash;M5, mallory (127.0.0.1:6000, attacks only). Each keeps its private
+  files in <code>runtime/data/&lt;name&gt;/</code>; public files are in <code>runtime/data/public/</code>.</td></tr>
+  <tr><td>Threshold</td><td>t = 3, n = 5 by default; both are parameters (<code>founder --t T --n N</code>), the polynomial has degree t&minus;1.</td></tr>
+</table>
+
+<h2>2. Every value in the system</h2>
+<table>
+  <thead><tr><th style="width:21%">Value</th><th style="width:15%">Who chooses it</th><th style="width:27%">Who knows it (where it is kept)</th><th style="width:21%">When it is created</th><th style="width:16%">Public / secret</th></tr></thead>
+  <tr class="sec"><td colspan="5">Setup and certificates</td></tr>
+  <tr><td>GROUP, p, q, g</td><td>Fixed (our IDs, RFC 3526)</td><td>Every program (<code>config.py</code>)</td><td>Before coding</td><td class="pub">Public</td></tr>
+  <tr><td>Founder ECDSA private key</td><td>Founder</td><td>Founder only (<code>founder/key.pem</code>)</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Founder public key <code>founder.pub</code></td><td>Founder</td><td>Every program</td><td>Setup</td><td class="pub">Public</td></tr>
+  <tr><td>Server / Mi ECDSA private key</td><td>Its owner (keygen)</td><td>Owner only (<code>&lt;name&gt;/key.pem</code>)</td><td>Setup, before the founder</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Certificate {group, name, public_key, expires, sig}</td><td>Founder signs the owner's public key</td><td>Everyone (<code>public/&lt;name&gt;.cert.json</code>)</td><td>Setup; expires after 30 days</td><td class="pub">Public</td></tr>
+  <tr class="sec"><td colspan="5">Milestone 1: channel and login</td></tr>
+  <tr><td>x (member), y (server)</td><td>Member / server</td><td>Its owner only, in memory; erased when the connection ends</td><td>Every connection</td><td class="sec-v">Secret</td></tr>
+  <tr><td>X = xP, Y = yP</td><td>Member / server</td><td>Both sides; visible on the wire</td><td>Every connection</td><td class="pub">Public</td></tr>
+  <tr><td>ECDH secret, then 64 HKDF bytes: key M&rarr;S (32) and key S&rarr;M (32)</td><td>Computed by both sides</td><td>Member and server only, in memory</td><td>After the handshake</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Frame nonce (12-byte counter)</td><td>Sender</td><td>Both; in clear at the start of each frame</td><td>Every frame, from 0 in each direction</td><td class="pub">Public</td></tr>
+  <tr><td>Login secret x<sub>M</sub></td><td>Member</td><td>Member only (<code>Mi/login.json</code>)</td><td>Registration</td><td class="sec-v">Secret</td></tr>
+  <tr><td>X<sub>M</sub> = g<sup>x<sub>M</sub></sup></td><td>Member</td><td>Member and server (first one kept, <code>server/state.json</code>)</td><td>Registration, once</td><td class="pub">Public</td></tr>
+  <tr><td>k (login nonce)</td><td>Member</td><td>Member only</td><td>Every login</td><td class="sec-v">Secret</td></tr>
+  <tr><td>R = g<sup>k</sup>, z = k + e&middot;x<sub>M</sub> mod q</td><td>Member</td><td>Member and server</td><td>Every login</td><td class="pub">Public (inside channel)</td></tr>
+  <tr><td>e (interactive challenge, 128 bits)</td><td>Server</td><td>Member and server</td><td>Every interactive login</td><td class="pub">Public</td></tr>
+  <tr><td>N (non-interactive value, 128 bits)</td><td>Server</td><td>Member and server; server accepts each N once</td><td>Every non-interactive login</td><td class="pub">Public</td></tr>
+  <tr><td>seq</td><td>Member (always increasing)</td><td>Member (<code>Mi/seq.json</code>) and server</td><td>Every request</td><td class="pub">Public</td></tr>
+  <tr><td>Request signature</td><td>Member</td><td>Server; stored in the ledger</td><td>Every request</td><td class="pub">Public</td></tr>
+  <tr><td>ECDSA signing nonce</td><td>Signer (fresh, inside <code>cryptography</code>)</td><td>Signer only, never stored</td><td>Every signature</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Ledger of accepted requests</td><td>Server</td><td>Server (<code>server/state.json</code>)</td><td>Every accepted request</td><td class="pub">Public to the club</td></tr>
+  <tr class="sec"><td colspan="5">Milestone 2: the treasury key</td></tr>
+  <tr><td>s (treasury secret)</td><td>Founder</td><td><b>Nobody</b> after setup: the founder erases it, no file holds it</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>a<sub>1</sub>, a<sub>2</sub> (f(x) = s + a<sub>1</sub>x + a<sub>2</sub>x<sup>2</sup>)</td><td>Founder</td><td>Nobody after setup (erased)</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Share s<sub>i</sub> = f(i)</td><td>Founder computes</td><td>Member i only (<code>Mi/share.json</code>)</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>C<sub>0</sub> = g<sup>s</sup>, C<sub>1</sub> = g<sup>a<sub>1</sub></sup>, C<sub>2</sub> = g<sup>a<sub>2</sub></sup>, signed by the founder</td><td>Founder</td><td>Server (<code>server/commitments.json</code>), sent to every member</td><td>Setup</td><td class="pub">Public</td></tr>
+  <tr><td>h = C<sub>0</sub> (vault public key)</td><td>From the commitments</td><td>Everyone</td><td>Setup</td><td class="pub">Public</td></tr>
+  <tr><td>h<sub>i</sub> = C<sub>0</sub>&middot;C<sub>1</sub><sup>i</sup>&middot;C<sub>2</sub><sup>i&sup2;</sup></td><td>Computed by anyone</td><td>Everyone</td><td>When needed</td><td class="pub">Public</td></tr>
+  <tr><td>u and m = g<sup>u</sup></td><td>Founder</td><td>Nobody after setup; the server recomputes m only during an opening</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>r (vault encryption)</td><td>Founder</td><td>Nobody (erased)</td><td>Setup</td><td class="sec-v">Secret</td></tr>
+  <tr><td>c<sub>1</sub> = g<sup>r</sup>, c<sub>2</sub> = m&middot;h<sup>r</sup></td><td>Founder</td><td>Server (<code>server/vault.json</code>), members</td><td>Setup</td><td class="pub">Public</td></tr>
+  <tr><td>File key = HKDF(m, info "ICS505|GROUP|vault")</td><td>Derived from m</td><td>Nobody after setup; server during an opening</td><td>Setup / opening</td><td class="sec-v">Secret</td></tr>
+  <tr><td>AES-GCM nonce and encrypted file</td><td>Founder</td><td>Server (<code>vault.json</code>)</td><td>Setup</td><td class="pub">Public (ciphertext)</td></tr>
+  <tr><td>d<sub>i</sub> = c<sub>1</sub><sup>s<sub>i</sub></sup></td><td>Member i</td><td>Member i and server</td><td>Every opening</td><td class="pub">Public</td></tr>
+  <tr><td>w (proof nonce)</td><td>Member i</td><td>Member i only</td><td>Every decryption share</td><td class="sec-v">Secret</td></tr>
+  <tr><td>T<sub>1</sub> = g<sup>w</sup>, T<sub>2</sub> = c<sub>1</sub><sup>w</sup>, e = H("dec", i, c<sub>1</sub>, h<sub>i</sub>, d<sub>i</sub>, T<sub>1</sub>, T<sub>2</sub>), z = w + e&middot;s<sub>i</sub></td><td>Member i</td><td>Member i and server</td><td>Every decryption share</td><td class="pub">Public</td></tr>
+  <tr><td>&lambda;<sub>i</sub> for the set S</td><td>Server</td><td>Anyone who knows S</td><td>When t shares are accepted</td><td class="pub">Public</td></tr>
+  <tr><td>D = &prod; d<sub>i</sub><sup>&lambda;<sub>i</sub></sup> (= h<sup>r</sup>), m = c<sub>2</sub>&middot;D<sup>&minus;1</sup></td><td>Server</td><td>Server only, in memory</td><td>Every opening</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Opening number</td><td>Server</td><td>Everyone who asks</td><td>Every open-vault or close-vote</td><td class="pub">Public</td></tr>
+  <tr class="sec"><td colspan="5">Milestone 3: the vote</td></tr>
+  <tr><td>Spending request {amount, reason}</td><td>Member</td><td>Server, members</td><td>vote-request</td><td class="pub">Public</td></tr>
+  <tr><td>Vote number</td><td>Server</td><td>Everyone</td><td>vote-request</td><td class="pub">Public</td></tr>
+  <tr><td>Vote v (1 yes, 0 no)</td><td>Member</td><td>Member only (never logged)</td><td>When voting</td><td class="sec-v">Secret</td></tr>
+  <tr><td>r (ballot)</td><td>Member</td><td>Member only</td><td>Every ballot</td><td class="sec-v">Secret</td></tr>
+  <tr><td>Ballot c<sub>1</sub> = g<sup>r</sup>, c<sub>2</sub> = g<sup>v</sup>&middot;h<sup>r</sup>, and its signature</td><td>Member</td><td>Member and server</td><td>Every ballot</td><td class="pub">Public (encrypted)</td></tr>
+  <tr><td>C<sub>1</sub> = &prod; c<sub>1</sub>, C<sub>2</sub> = &prod; c<sub>2</sub></td><td>Server</td><td>Server, members</td><td>close-vote</td><td class="pub">Public</td></tr>
+  <tr><td>g<sup>T</sup> and T (number of yes)</td><td>Server, after t decryption shares</td><td>Everyone</td><td>After the decryption</td><td class="pub">Public result</td></tr>
+</table>
+
+<h2>3. Message flows</h2>
+<h3>Milestone 1: handshake, encryption, login, signed requests</h3>
+<pre>
+M &rarr; S  {"cert": cert_M, "X": X}                                   (in clear)
+S      checks cert_M: founder signature, group = GROUP, name is a member, not expired
+S &rarr; M  {"cert": cert_S, "Y": Y, "sig": Sig_S(["hs-server", GROUP, name, X, Y])}   (in clear)
+M      checks cert_S (name "server") and the signature; closes on any failure
+M &rarr; S  {"sig": Sig_M(["hs-member", GROUP, name, X, Y])}           (in clear)
+S      checks the signature; closes on failure
+Both   secret = ECDH(x, Y) = ECDH(y, X)
+       keys   = HKDF-SHA256(secret, no salt, info = "ICS505|"+GROUP+"|channel|"+SHA256(canon(["hs",GROUP,name,X,Y])))
+                64 bytes
+       first 32 bytes: M&rarr;S key, last 32: S&rarr;M key. Every later frame = 12-byte counter nonce || AES-256-GCM ciphertext.
+       Wrong counter or failed decryption &rarr; connection closed. x and y erased when the connection ends.
+</pre>
+<div class="two">
+<div>
+<pre>
+Registration (once)
+M &rarr; S  {"type":"register", "X": X_M}
+S      keeps the first X_M for this name
+
+Interactive login
+M &rarr; S  {"type":"login", "R": g^k}
+S &rarr; M  {"type":"challenge", "e": random 128 bits}
+M &rarr; S  {"type":"response", "z": k + e&middot;x_M mod q}
+S      checks g^z = R&middot;X_M^e mod p &rarr; "login M OK"
+</pre>
+</div>
+<div>
+<pre>
+Non-interactive login
+M &rarr; S  {"type":"login-ni"}
+S &rarr; M  {"type":"nonce", "N": fresh 128 bits}
+M      e = H("login", name, X_M, R, N)
+M &rarr; S  {"type":"login-ni-response", "R", "z"}
+S      recomputes e, checks g^z = R&middot;X_M^e,
+       accepts each N only once
+
+Signed request (after login)
+M &rarr; S  {"type":"request", "op", "seq", "body",
+         "sig": Sig_M(["request",GROUP,name,seq,op,body])}
+S      signature OK and seq &gt; last seq &rarr; ledger
+</pre>
+</div>
+</div>
+
+<h3>Milestone 2: sharing, share check, opening the vault (every message over the M1 channel, after login)</h3>
+<pre>
+Founder  picks s, a_1, a_2; s_i = f(i) &rarr; Mi/share.json (stands for handing it over in person)
+Founder  signs {group, t, n, C=[C_0,C_1,C_2]} &rarr; server/commitments.json
+Founder  u, m = g^u, r; c_1 = g^r, c_2 = m&middot;h^r; file encrypted with HKDF(m) &rarr; server/vault.json (signed)
+Founder  erases s, a_1, a_2, u and r
+Mi &rarr; S  request get-commitments            S &rarr; Mi  signed commitments; Mi checks the founder's signature
+Mi       share check: g^(s_i) = h_i ?  If not: Mi &rarr; S  request complaint {"reason"}; Mi refuses to take part
+Mi &rarr; S  request open-vault                 S: new opening number for (c_1, c_2), needs t decryption shares
+Mj &rarr; S  request get-opening {opening}      S &rarr; Mj  c_1
+Mj &rarr; S  request decryption-share {opening, i, d_i = c_1^(s_i), proof {T_1, T_2, z}}
+S        accepts d_i only if g^z = T_1&middot;h_i^e and c_1^z = T_2&middot;d_i^e (e = H("dec", ...))
+         otherwise "proof FAILED, rejected"
+S        after t accepted shares (set S): &lambda;_i = &prod;_{j&ne;i} j&middot;(j&minus;i)^&minus;1 mod q, D = &prod; d_i^&lambda;_i, m = c_2&middot;D^&minus;1
+S        file key = HKDF(m) &rarr; AES-GCM decrypts the vault &rarr; "VAULT OPENED by ..."
+</pre>
+
+<h3>Milestone 3: private spending vote</h3>
+<pre>
+Mi &rarr; S  request vote-request {amount, reason}      S: new vote number
+Mk &rarr; S  {"type":"ballot", "vote", "c1": g^r, "c2": g^v&middot;h^r, "sig": Sig_Mk(["ballot", GROUP, name, vote, c1, c2])}
+S        checks the signature and keeps one ballot per member (the vote v never appears in any log)
+Mi &rarr; S  request close-vote {vote}                  S: C_1 = &prod; c1, C_2 = &prod; c2 mod p &rarr; new opening number
+Mj &rarr; S  decryption shares with proofs, exactly as in Milestone 2 (t members)
+S        m = C_2&middot;D^&minus;1 = g^T; tries T = 0..n; the request PASSES if T &ge; 3, otherwise REJECTED
+</pre>
+
+<h2>4. Attacks</h2>
+<table>
+  <tr><th style="width:15%">Attack</th><th style="width:28%">Mallory's goal</th><th style="width:28%">The weakness (<code>--weak</code>)</th><th>The fix (what stops her)</th></tr>
+  <tr><td><b>A1</b> unsigned handshake (mandatory)</td><td>Sit between M1 and the server and read everything, including M1's login and requests.</td>
+      <td><code>unsigned-handshake</code>: nobody signs the handshake, so M1 cannot tell Mallory's Y from the server's.</td>
+      <td>The server signs ["hs-server", GROUP, name, X, Y]; M1 checks it and refuses Mallory (<code>channel.py</code> line 261). She also cannot change M1's signed request.</td></tr>
+  <tr><td><b>A5</b> cheating member (mandatory)</td><td>M3 sends d<sub>3</sub>&middot;g instead of d<sub>3</sub>, so the vault does not open and nobody knows who cheated.</td>
+      <td><code>no-proof</code>: members send d<sub>i</sub> without a proof, so the server cannot check it.</td>
+      <td>Every d<sub>i</sub> carries a Chaum-Pedersen proof; M3's proof fails, the server rejects it and opens the vault with another member (<code>opening.py</code> line 43).</td></tr>
+  <tr><td><b>A6</b> dishonest founder (bonus)</td><td>The founder gives M4 a wrong share, so every opening that uses M4 fails.</td>
+      <td><code>no-share-check</code>: members do not check g<sup>s<sub>i</sub></sup> = h<sub>i</sub>.</td>
+      <td>M4 checks its share against the signed commitments at login, finds the mismatch, sends a signed complaint and refuses to take part (<code>sharing.py</code> line 43, called from <code>member.py</code> <code>check_share</code>).</td></tr>
+</table>
+<p class="note">Bonus attacks A2, A3, A4 and A7 were not chosen. Their captures (4 and 5) are therefore not made.
+Evidence: Wireshark captures with the logs of each run in <code>captures/</code>, screen recordings in <code>recordings/</code>, exact commands in <code>README.md</code>.</p>
+</div>
+
+</body>
+</html>
